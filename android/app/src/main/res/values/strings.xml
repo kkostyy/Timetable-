@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Уроки</string>
+    <string name="widget_name">Следующий урок</string>
+    <string name="widget_desc">Следующий урок, кабинет и замены. Растягивается под любой размер.</string>
+</resources>

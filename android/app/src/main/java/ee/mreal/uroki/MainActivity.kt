@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
         fun post(id: String, url: String, body: String) {
             io.execute {
                 val (ok, text) = try {
-                    if (!url.startsWith(Repo.SCHOOL + "/")) throw IllegalArgumentException("Недопустимый адрес")
+                    if (!Repo.isEduUrl(url)) throw IllegalArgumentException("Недопустимый адрес")
                     true to repo.post(url, body)
                 } catch (e: Exception) {
                     false to (e.message ?: "Ошибка сети")

@@ -31,7 +31,7 @@ data class Lesson(
 ) {
     val subject get() = subjects.joinToString(" / ")
     val room get() = rooms.joinToString(", ")
-    var icon: String = "📚"
+    var icon: String = "book"
 }
 
 data class State(val now: Boolean, val lesson: Lesson, val index: Int, val day: List<Lesson>, val rest: List<Lesson>)
@@ -39,7 +39,12 @@ data class State(val now: Boolean, val lesson: Lesson, val index: Int, val day: 
 /** Работа с EduPage: справочник, текущее расписание с заменами, кэш, логика уроков. Повторяет web/core.js. */
 class Repo(private val ctx: Context) {
     companion object {
-        const val SCHOOL = "https://mreal.edupage.org"
+        const val DEFAULT_SCHOOL = "mreal.edupage.org"
+        private val HOST_RE = Regex("^[a-z0-9-]+\\.edupage\\.org$")
+        fun isEduUrl(url: String): Boolean {
+            val u = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+            return u.scheme == "https" && HOST_RE.matches(u.host ?: "")
+        }
         const val CHECK_MIN = 30L
         private val ZONE: ZoneId get() = ZoneId.systemDefault()
 
@@ -62,6 +67,17 @@ class Repo(private val ctx: Context) {
         set(v) { prefs.edit().putString("settings", v).apply() }
     val settings: JSONObject get() = runCatching { JSONObject(settingsJson) }.getOrDefault(JSONObject())
     val classId: String? get() = settings.optString("classId").takeIf { it.isNotBlank() && it != "null" }
+    val school: String get() = settings.optString("school").takeIf { HOST_RE.matches(it) } ?: DEFAULT_SCHOOL
+    private val schoolUrl get() = "https://$school"
+    private val key get() = school.substringBefore(".edupage.org").replace(Regex("\\W"), "_")
+
+    /** Цвета темы (сайт присылает готовую тему). */
+    data class Theme(val text: Int, val accent: Int, val bgA: Int, val bgB: Int)
+    val theme: Theme get() {
+        val t = settings.optJSONObject("resolvedTheme")
+        fun c(k: String, d: String) = runCatching { android.graphics.Color.parseColor(t?.optString(k)?.ifBlank { d } ?: d) }.getOrDefault(android.graphics.Color.parseColor(d))
+        return Theme(c("text", "#FFFFFF"), c("accent", "#FFB340"), c("bgA", "#B8862E"), c("bgB", "#6E4716"))
+    }
 
     // ---------- файлы ----------
     fun file(name: String) = File(dir, name)
@@ -83,15 +99,15 @@ class Repo(private val ctx: Context) {
 
     private fun edu(path: String, args: JSONArray): JSONObject {
         val body = JSONObject().put("__args", args).put("__gsh", "00000000").toString()
-        return JSONObject(post(SCHOOL + path, body)).getJSONObject("r")
+        return JSONObject(post(schoolUrl + path, body)).getJSONObject("r")
     }
 
     // ---------- справочник ----------
     fun base(force: Boolean = false): JSONObject? {
-        val cached = read("base.json")
+        val cached = read("base_$key.json")
         val fresh = cached != null && System.currentTimeMillis() - cached.optLong("fetched") < 24 * 3600_000L
         if (fresh && !force) return cached
-        return runCatching { fetchBase().also { write("base.json", it) } }.getOrElse { cached }
+        return runCatching { fetchBase().also { write("base_$key.json", it) } }.getOrElse { cached }
     }
 
     private fun fetchBase(): JSONObject {
@@ -120,7 +136,7 @@ class Repo(private val ctx: Context) {
         val periods = JSONObject(); rows("periods").forEach {
             periods.put(it.getString("period"), JSONObject().put("name", it.optString("name").ifBlank { it.getString("period") }))
         }
-        val classes = JSONArray(); rows("classes").forEach { classes.put(JSONObject().put("id", it.getString("id")).put("name", it.optString("name").trim())) }
+        val classes = JSONArray(); rows("classes").forEach { classes.put(JSONObject().put("id", it.getString("id")).put("name", it.optString("name").split(Regex(",\\s+")).first().trim())) }
 
         val groupById = rows("groups").associateBy { it.getString("id") }
         val used = mutableMapOf<String, MutableSet<String>>()
@@ -152,7 +168,7 @@ class Repo(private val ctx: Context) {
     // ---------- текущее расписание с заменами ----------
     data class Current(val fetched: Long, val items: JSONArray, val offline: Boolean)
 
-    private fun curName(id: String) = "cur_" + id.replace(Regex("\\W"), "_") + ".json"
+    private fun curName(id: String) = "cur_${key}_" + id.replace(Regex("\\W"), "_") + ".json"
 
     fun cachedCurrent(id: String): Current? =
         read(curName(id))?.let { Current(it.optLong("fetched"), it.optJSONArray("items") ?: JSONArray(), false) }
@@ -197,7 +213,10 @@ class Repo(private val ctx: Context) {
         return (0 until a.length()).map { a.getJSONArray(it).let { p -> p.getString(0) to p.getString(1) } }
     }
     private val ruPairs by lazy { pairs("ru") }
-    private val iconPairs by lazy { pairs("icons").map { plain(it.first) to it.second } }
+    private val iconPairs by lazy {
+        val m = JSONObject(ctx.assets.open("web/icons.json").bufferedReader().use { it.readText() }).getJSONArray("map")
+        (0 until m.length()).map { m.getJSONArray(it).let { p -> plain(p.getString(0)) to p.getString(1) } }
+    }
 
     fun subjectName(raw: String, lang: String): String {
         if (lang != "ru") return raw
@@ -207,7 +226,7 @@ class Repo(private val ctx: Context) {
 
     fun iconFor(name: String): String {
         val p = plain(name)
-        return iconPairs.firstOrNull { p.contains(it.first) }?.second ?: "📚"
+        return iconPairs.firstOrNull { p.contains(it.first) }?.second ?: "book"
     }
 
     fun groupName(raw: String, lang: String): String {
@@ -308,7 +327,7 @@ class Repo(private val ctx: Context) {
         val horizon = LocalDate.now().plusDays(2).toString()
         val keys = mutableListOf<String>()
         val fresh = mutableListOf<JSONObject>()
-        val seenFile = "seen_" + id.replace(Regex("\\W"), "_") + ".json"
+        val seenFile = "seen_${key}_" + id.replace(Regex("\\W"), "_") + ".json"
         val seen = runCatching { JSONArray(file(seenFile).readText()) }.getOrNull()
         val seenSet = seen?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
         for (i in 0 until items.length()) {
@@ -326,14 +345,14 @@ class Repo(private val ctx: Context) {
         return fresh.take(6).map {
             val n = subjectName(base.getJSONObject("subjects").optString(it.optString("subj")).ifBlank { "Урок" }, lang)
             val t = hmText(it.optString("s"))
-            if (it.optInt("rm") == 1) "❌ ${dayLabel(it.optString("date"))}, $t: $n отменён"
-            else "🔄 ${dayLabel(it.optString("date"))}, $t: $n"
+            if (it.optInt("rm") == 1) "✕ ${dayLabel(it.optString("date"))}, $t: $n — отменён"
+            else "↻ ${dayLabel(it.optString("date"))}, $t: $n"
         }
     }
 
     // ---------- фон ----------
     fun saveBackgrounds(json: String) {
-        listOf("small", "medium", "large").forEach { file("bg_$it.jpg").delete() }
+        listOf("small", "medium", "large", "wide", "tall").forEach { file("bg_$it.jpg").delete() }
         if (json.isBlank()) return
         val o = JSONObject(json)
         for (k in o.keys()) file("bg_$k.jpg").writeBytes(Base64.decode(o.getString(k), Base64.DEFAULT))
