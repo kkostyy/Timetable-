@@ -19,7 +19,7 @@ const transport = async (url, body) => {
       if (r.ok && text.startsWith("{")) return text;
       console.error(`  ${r.status} ${url.split("?")[1]} → ${text.slice(0, 160).replace(/\s+/g, " ")}`);
     } catch (e) {
-      console.error("  сеть:", e.message);
+      console.error("  сеть:", e.message, e.cause ? `(${e.cause.code || ""} ${e.cause.message || e.cause})` : "");
     }
     await new Promise((res) => setTimeout(res, 2000 * (i + 1)));
   }

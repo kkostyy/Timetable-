@@ -28,6 +28,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Проверка связи с EduPage
+        continue-on-error: true
+        run: |
+          curl -sS -o /dev/null -w "IPv4: %{http_code} за %{time_total}s\n" -4 --max-time 20 https://mreal.edupage.org/timetable/ || true
+          curl -sS -o /dev/null -w "IPv6: %{http_code} за %{time_total}s\n" -6 --max-time 20 https://mreal.edupage.org/timetable/ || true
       - name: Собрать сайт и скачать расписание с EduPage
         run: |
           mkdir -p _site
