@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Уроки · mreal</title>
+  <meta name="description" content="Расписание Tallinna Mustamäe Reaalgümnaasium с заменами: следующий урок, кабинет, неделя.">
+  <meta name="theme-color" content="#3a2a12">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Уроки">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="bg" aria-hidden="true"></div>
+
+  <main id="app">
+    <header class="top">
+      <button id="classBtn" class="pill glass" aria-label="Выбрать класс">
+        <span class="school">mreal</span><span id="className">Класс</span><span class="chev">▾</span>
+      </button>
+      <div class="top-right">
+        <span id="updated" class="updated"></span>
+        <button id="refreshBtn" class="icon-btn glass" aria-label="Обновить">↻</button>
+        <button id="settingsBtn" class="icon-btn glass" aria-label="Настройки">⚙︎</button>
+      </div>
+    </header>
+
+    <section id="hero" class="glass card hero" aria-live="polite"></section>
+
+    <section class="glass card">
+      <div class="days" id="days" role="tablist"></div>
+      <ol id="list" class="list"></ol>
+    </section>
+
+    <p class="foot">Данные: <a href="https://mreal.edupage.org/timetable/" target="_blank" rel="noopener">mreal.edupage.org</a> · замены обновляются каждые 30 минут</p>
+  </main>
+
+  <div id="toast" class="toast glass" role="status" hidden></div>
+
+  <div id="sheet" class="sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-body glass" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="grabber"></div>
+      <h2 id="sheetTitle">Настройки</h2>
+
+      <label class="field">
+        <span>Класс</span>
+        <select id="classSel"></select>
+      </label>
+
+      <div id="groupFields"></div>
+
+      <div class="field">
+        <span>Названия предметов</span>
+        <div class="seg" id="langSeg">
+          <button data-v="ru">По-русски</button>
+          <button data-v="et">Как в EduPage</button>
+        </div>
+      </div>
+
+      <label class="toggle"><input type="checkbox" id="optBreaks"> <span>Показывать обед и перемены</span></label>
+      <label class="toggle"><input type="checkbox" id="optHideNew"> <span>Скрывать доп. эстонский для новоприбывших</span></label>
+
+      <div class="field">
+        <span>Фон</span>
+        <div class="row">
+          <label class="btn">Выбрать фото<input type="file" id="bgInput" accept="image/*" hidden></label>
+          <button class="btn ghost" id="bgRemove">Убрать фото</button>
+        </div>
+        <small id="bgNote" class="note"></small>
+      </div>
+
+      <div class="field" id="installNote"></div>
+
+      <button class="btn wide" data-close>Готово</button>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

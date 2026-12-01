@@ -1,0 +1,8 @@
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.keystore
+_site/
+web/data/
+.DS_Store

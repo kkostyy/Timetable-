@@ -1,0 +1,53 @@
+// Скачивает справочник и текущее расписание (с заменами) всех классов всех школ из schools.txt
+// в папку <сайт>/data/<школа>/. Запуск: node scripts/update-data.mjs <папка-сайта>
+import fs from "node:fs";
+import path from "node:path";
+import { makePost, fetchBase, fetchCurrent, parseEduLink } from "../web/core.js";
+
+const out = process.argv[2] || "web";
+const hosts = [...new Set(
+  fs.readFileSync(new URL("../schools.txt", import.meta.url), "utf8")
+    .split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"))
+    .map((l) => parseEduLink(l)).filter(Boolean).map((x) => x.host),
+)];
+
+const transport = async (url, body) => {
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json; charset=utf-8" }, body });
+      if (r.ok) return await r.text();
+    } catch (e) {}
+    await new Promise((res) => setTimeout(res, 2000 * (i + 1)));
+  }
+  throw new Error("EduPage не отвечает: " + url);
+};
+
+let total = 0;
+const index = [];
+for (const host of hosts) {
+  try {
+    const post = makePost(transport, host);
+    const base = await fetchBase(post);
+    const dir = path.join(out, "data", host);
+    fs.mkdirSync(path.join(dir, "cur"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "base.json"), JSON.stringify(base));
+    let ok = 0;
+    for (const c of base.classes) {
+      try {
+        fs.writeFileSync(path.join(dir, "cur", c.id + ".json"), JSON.stringify(await fetchCurrent(post, c.id)));
+        ok++;
+      } catch (e) {
+        console.error(host, "класс", c.name, e.message);
+      }
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    total += ok;
+    index.push({ host, classes: base.classes.length, updated: Date.now() });
+    console.log(`${host}: ${ok}/${base.classes.length} классов, расписание «${base.ttName}»`);
+  } catch (e) {
+    console.error(host, "ошибка:", e.message);
+  }
+}
+fs.mkdirSync(path.join(out, "data"), { recursive: true });
+fs.writeFileSync(path.join(out, "data", "schools.json"), JSON.stringify(index));
+if (!total) process.exit(1);
