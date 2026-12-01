@@ -2,3 +2,4 @@
 # Одна ссылка на EduPage на строку. Чтобы добавить школу, допиши сюда её ссылку.
 # В приложениях (Android, iPhone, Scriptable) любую ссылку можно вставить прямо в настройках.
 https://mreal.edupage.org/timetable/
+https://mustamae-techno.edupage.org/timetable/

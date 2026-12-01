@@ -137,6 +137,7 @@ MAP = [
     ["оборона", "defense"], ["riigikaitse", "defense"], ["профориент", "career"], ["karjaari", "career"],
     ["исследоват", "science"], ["uurimistoo", "science"], ["дорожн", "traffic"], ["liiklus", "traffic"],
     ["таллинн", "city"], ["kodulinn", "city"], ["помощь", "help"], ["opiabi", "help"],
+    ["цифров", "computer"], ["digioskus", "computer"], ["it ", "computer"], ["самостоят", "book"], ["практик", "tech"],
     ["специалист", "group"], ["tugispetsialist", "group"], ["продлён", "group"], ["pikapaeva", "group"],
 ]
 

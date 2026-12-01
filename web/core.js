@@ -63,7 +63,13 @@ export function compactBase(reg, ttNum, ttName = "") {
   T.subjects.forEach((s) => (base.subjects[s.id] = s.name));
   T.classrooms.forEach((r) => (base.rooms[r.id] = r.short || r.name));
   T.periods.forEach((p) => (base.periods[p.period] = { name: p.name || p.period, start: p.starttime, end: p.endtime }));
-  base.classes = T.classes.map((c) => ({ id: c.id, name: c.name.trim() }));
+  base.classes = T.classes.map((c) => {
+    // у некоторых школ к названию дописана заметка: «M-IKT-26-1, 4.12 tunnid vastavalt tunniplaanile»
+    const [name, ...note] = c.name.split(/,\s+/);
+    const o = { id: c.id, name: name.trim() };
+    if (note.length) o.note = note.join(", ").trim();
+    return o;
+  });
 
   const groupById = {};
   T.groups.forEach((g) => (groupById[g.id] = g));
