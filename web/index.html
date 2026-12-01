@@ -20,7 +20,7 @@
   <main id="app">
     <header class="top">
       <button id="classBtn" class="pill glass" aria-label="Выбрать класс">
-        <span class="school">mreal</span><span id="className">Класс</span><span class="chev">▾</span>
+        <span class="school" id="schoolName">mreal</span><span id="className">Класс</span><span class="chev">▾</span>
       </button>
       <div class="top-right">
         <span id="updated" class="updated"></span>
@@ -32,11 +32,16 @@
     <section id="hero" class="glass card hero" aria-live="polite"></section>
 
     <section class="glass card">
+      <nav class="tabs" id="tabs" aria-label="Разделы">
+        <button data-t="week">Неделя</button>
+        <button data-t="changes">Замены <i id="changesCount" class="count"></i></button>
+        <button data-t="regular">Обычное</button>
+      </nav>
       <div class="days" id="days" role="tablist"></div>
       <ol id="list" class="list"></ol>
     </section>
 
-    <p class="foot">Данные: <a href="https://mreal.edupage.org/timetable/" target="_blank" rel="noopener">mreal.edupage.org</a> · замены обновляются каждые 30 минут</p>
+    <p class="foot">Данные: <a id="footLink" href="https://mreal.edupage.org/timetable/" target="_blank" rel="noopener">mreal.edupage.org</a> · замены обновляются каждые 30 минут</p>
   </main>
 
   <div id="toast" class="toast glass" role="status" hidden></div>
@@ -47,8 +52,18 @@
       <div class="grabber"></div>
       <h2 id="sheetTitle">Настройки</h2>
 
+      <div class="field">
+        <span>Школа</span>
+        <div class="row" id="schoolList"></div>
+        <div class="row link-row">
+          <input id="schoolLink" type="url" inputmode="url" placeholder="Ссылка EduPage, например https://mustamae-techno.edupage.org/timetable/" aria-label="Ссылка на расписание EduPage">
+          <button class="btn" id="schoolGo">Открыть</button>
+        </div>
+        <small class="note" id="schoolNow"></small>
+      </div>
+
       <label class="field">
-        <span>Класс</span>
+        <span>Класс / группа</span>
         <select id="classSel"></select>
       </label>
 
@@ -64,6 +79,19 @@
 
       <label class="toggle"><input type="checkbox" id="optBreaks"> <span>Показывать обед и перемены</span></label>
       <label class="toggle"><input type="checkbox" id="optHideNew"> <span>Скрывать доп. эстонский для новоприбывших</span></label>
+
+      <div class="field">
+        <span>Тема</span>
+        <div class="swatches" id="themeSwatches"></div>
+        <div class="custom" id="customColors" hidden>
+          <label>Фон 1 <input type="color" name="bgA"></label>
+          <label>Фон 2 <input type="color" name="bgB"></label>
+          <label>Стекло <input type="color" name="glass"></label>
+          <label>Акцент <input type="color" name="accent"></label>
+          <label>Текст <input type="color" name="text"></label>
+          <label class="wide">Прозрачность стекла <input type="range" name="glassAlpha" min="0" max="80" step="1"></label>
+        </div>
+      </div>
 
       <div class="field">
         <span>Фон</span>
