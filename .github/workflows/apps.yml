@@ -1,0 +1,102 @@
+name: Приложения (APK и iPhone)
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths: ["web/**", "android/**", "ios/**", "scriptable/**", ".github/workflows/apps.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Ключ подписи (если добавлен в Secrets)
+        env:
+          KEYSTORE_B64: ${{ secrets.UROKI_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/uroki.keystore"
+            echo "UROKI_KEYSTORE=$RUNNER_TEMP/uroki.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Секрет UROKI_KEYSTORE_B64 не задан — APK подписан временным ключом (обновление поверх другой сборки не встанет)"
+            mkdir -p ~/.android
+            [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android \
+              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+      - name: Сборка APK
+        working-directory: android
+        env:
+          UROKI_KEYSTORE_PASSWORD: ${{ secrets.UROKI_KEYSTORE_PASSWORD }}
+          UROKI_KEY_ALIAS: ${{ secrets.UROKI_KEY_ALIAS }}
+          UROKI_KEY_PASSWORD: ${{ secrets.UROKI_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Uroki.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Uroki-android
+          path: Uroki.apk
+
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: XcodeGen
+        run: brew install xcodegen && cd ios && xcodegen generate
+      - name: Сборка (без подписи — подпишет SideStore/AltStore)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Uroki.xcodeproj -target Uroki -configuration Release -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO SYMROOT="$PWD/build" build | tail -n 60
+      - name: Упаковка .ipa (ad-hoc подпись, чтобы сохранить App Group для виджета)
+        working-directory: ios
+        run: |
+          APP=build/Release-iphoneos/Uroki.app
+          test -d "$APP"
+          if [ -d "$APP/PlugIns/UrokiWidget.appex" ]; then
+            codesign -f -s - --entitlements Widget/UrokiWidget.entitlements "$APP/PlugIns/UrokiWidget.appex"
+          fi
+          codesign -f -s - --entitlements App/Uroki.entitlements "$APP"
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry "$GITHUB_WORKSPACE/Uroki.ipa" Payload
+          ls -la "$GITHUB_WORKSPACE/Uroki.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Uroki-ios
+          path: Uroki.ipa
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Скрипт Scriptable
+        run: cp scriptable/Uroki.js dist/Uroki-Scriptable.js
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Уроки ${{ github.ref_name }}
+          files: |
+            dist/Uroki.apk
+            dist/Uroki.ipa
+            dist/Uroki-Scriptable.js
+          body: |
+            **Android:** скачай `Uroki.apk`, открой и разреши установку. Виджет: зажми рабочий стол → Виджеты → «Уроки».
+            **iPhone:** `Uroki.ipa` ставится через SideStore или AltStore (переподписывать раз в 7 дней).
+            **Scriptable:** скопируй `Uroki-Scriptable.js` в новый скрипт Scriptable.
+            **Сайт:** https://kkostyy.github.io/Timetable-/
