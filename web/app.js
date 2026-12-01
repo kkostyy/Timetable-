@@ -237,7 +237,7 @@ function renderHome(now) {
   }
   const next = st ? st.rest.find((x) => !x.isBreak) || st.rest[0] : null;
   el.innerHTML = hdr + `
-    <div>
+    <div class="bal-wrap">
       <div class="bal-label">${label}</div>
       <div class="bal"><div class="coin">${ic(st ? st.lesson.icon : "book")}</div><div class="big">${bigHtml}</div>
         <button class="rbtn" id="refreshBtn" aria-label="Обновить">${ic("ui_refresh")}</button></div>
@@ -286,7 +286,7 @@ function renderWeek(now) {
   const sel = atTime(selectedDate, "00:00");
   const day = lessons.filter((l) => l.date === selectedDate);
   el.innerHTML = topbar(`<button class="rbtn" data-go="settings" aria-label="Настройки"><span class="menu-ic"><i></i><i></i><i></i></span></button>`) + `
-    <h1 class="title">Расписание<br>недели</h1>
+    <h1 class="title">Расписание <br>недели</h1>
     <div class="pills">
       <button class="pill ${weekOffset === 0 ? "white" : "brown"}" data-week="0">Эта неделя</button>
       <button class="pill ${weekOffset === 1 ? "white" : "brown"}" data-week="1">Следующая</button>
@@ -375,7 +375,7 @@ function renderRegular(now) {
   const day = lessons.filter((l) => l.date === ds);
   const n = day.filter((l) => !l.isBreak).length;
   el.innerHTML = topbar() + `
-    <h1 class="title">Обычное<br>расписание</h1>
+    <h1 class="title">Обычное <br>расписание</h1>
     <div class="chips">${days.map((i) => {
       const d = addDays(mon, i);
       return `<button class="chip ${i === regularDow ? "sel" : ""}" data-dow="${i}">${DAY_SHORT[d.getDay()]}</button>`;
@@ -641,9 +641,11 @@ $("#avatarInput").onchange = async (e) => {
     const img = await loadImage(url);
     URL.revokeObjectURL(url);
     const s = Math.min(img.width, img.height);
-    const c = document.createElement("canvas"); c.width = c.height = 256;
-    c.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 256, 256);
-    store.set("avatar", c.toDataURL("image/jpeg", 0.85));
+    const px = Math.min(512, s);
+    const c = document.createElement("canvas"); c.width = c.height = px;
+    const x = c.getContext("2d"); x.imageSmoothingQuality = "high";
+    x.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, px, px);
+    store.set("avatar", c.toDataURL("image/jpeg", 0.9));
     fillProfile();
     toast("Фото профиля сохранено");
   } catch { toast("Не получилось открыть картинку"); }
@@ -659,7 +661,8 @@ function resizeTo(img, max) {
   const k = Math.min(1, max / Math.max(img.width, img.height));
   const c = document.createElement("canvas");
   c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  const x = c.getContext("2d"); x.imageSmoothingQuality = "high";
+  x.drawImage(img, 0, 0, c.width, c.height);
   return c;
 }
 async function updateCardBg() {
@@ -680,13 +683,13 @@ function composeWidget(img, wPt, hPt, t) {
     g.addColorStop(0, "rgba(0,0,0,0.25)"); g.addColorStop(1, "rgba(0,0,0,0.55)");
     x.fillStyle = g; x.fillRect(0, 0, W, H);
   }
-  return c.toDataURL("image/jpeg", 0.88).split(",")[1];
+  return c.toDataURL("image/jpeg", 0.92).split(",")[1];
 }
 async function pushWidgetBackground() {
   if (!native) return;
   try {
     const bg = store.get("bg", null);
-    const src = bg ? resizeTo(await loadImage(bg), 2000) : null;
+    const src = bg ? resizeTo(await loadImage(bg), 2400) : null;
     const out = {};
     for (const [k, [w, h]] of Object.entries(WIDGET_SIZES)) out[k] = composeWidget(src, w, h, theme);
     native.setBackground(out);
@@ -702,7 +705,8 @@ $("#bgInput").onchange = async (e) => {
     const url = URL.createObjectURL(f);
     const img = await loadImage(url);
     URL.revokeObjectURL(url);
-    if (!store.set("bg", resizeTo(img, 1600).toDataURL("image/jpeg", 0.85))) store.set("bg", resizeTo(img, 1000).toDataURL("image/jpeg", 0.8));
+    // чётче на хороших экранах: до 2400 px; если не влезает в память браузера — меньше
+    if (!store.set("bg", resizeTo(img, 2400).toDataURL("image/jpeg", 0.9)) && !store.set("bg", resizeTo(img, 1600).toDataURL("image/jpeg", 0.85))) store.set("bg", resizeTo(img, 1000).toDataURL("image/jpeg", 0.8));
     $("#bgNote").textContent = "Сейчас стоит твоё фото.";
     await updateCardBg();
     await pushWidgetBackground();

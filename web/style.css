@@ -40,7 +40,7 @@ body {
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 svg[data-i], .ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
-#app { max-width: 480px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 112px); }
+#app { max-width: 480px; margin: 0 auto; transition: max-width .3s ease; padding: calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 112px); }
 .view { display: flex; flex-direction: column; gap: 16px; }
 
 /* ---------- шапка ---------- */
@@ -332,4 +332,47 @@ body, .block, .tile, .lesson, .hold, .tabbar, .item .t52, .dtile, .chip, .pill, 
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ================= ШИРОКИЕ ЭКРАНЫ: планшет, поворот, компьютер ================= */
+@media (min-width: 760px) {
+  #app { max-width: 1120px; padding-left: 32px; padding-right: 32px; }
+  .view { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; row-gap: 18px; align-items: start; }
+  .view > * { grid-column: 1 / -1; }
+  /* главная: слева время и карточка, справа плитки */
+  #view-home > .bal-wrap { grid-column: 1; }
+  #view-home > .hold { grid-column: 1; grid-row: span 2; }
+  #view-home > .tiles { grid-column: 2; grid-row: 2 / span 2; align-self: stretch; grid-template-columns: 1fr; }
+  #view-home > .tiles .tile { min-height: 0; }
+  .lesson { min-height: 260px; }
+  .ls-subj { font-size: 32px; }
+  .ls-room b { font-size: 42px; }
+  .big { font-size: 46px; }
+  /* списки уроков в две колонки */
+  .items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; row-gap: 16px; }
+  .items .empty { grid-column: 1 / -1; }
+  .title { font-size: 44px; }
+  .title br { display: none; }
+  .pills { max-width: 560px; }
+  .week { max-width: 720px; }
+  .dtile { height: 56px; font-size: 16px; }
+  .dcard { width: 180px; height: 220px; }
+  .dcard.sel { width: 210px; }
+  /* профиль и настройки: блоки в две колонки */
+  #view-profile > .block, #view-settings > .block { grid-column: auto; }
+  #view-profile > .prof-hero { grid-row: span 2; }
+  .tabbar { width: min(520px, calc(100% - 64px)); }
+  .toast { width: min(520px, calc(100% - 64px)); }
+}
+@media (min-width: 1100px) {
+  .items { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #view-changes .items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* телефон боком: тоже две колонки на главной */
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 640px) {
+  #app { max-width: 980px; }
+  .view { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
+  .view > * { grid-column: 1 / -1; }
+  #view-home > .hold { grid-column: 1; }
+  #view-home > .tiles { grid-column: 2; grid-row: 2 / span 2; grid-template-columns: 1fr; }
 }

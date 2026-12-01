@@ -203,7 +203,7 @@ class LessonWidget : AppWidgetProvider() {
             val f = repo.file("bg_$key.jpg")
             if (!f.exists()) return
             val opts = BitmapFactory.Options().apply {
-                inSampleSize = 2
+                inSampleSize = 1
                 inPreferredConfig = Bitmap.Config.RGB_565
             }
             BitmapFactory.decodeFile(f.path, opts)?.let { v.setImageViewBitmap(R.id.bg, it) }
