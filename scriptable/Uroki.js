@@ -1,78 +1,91 @@
-// Виджет «Следующий урок» · Tallinna Mustamäe Reaalgümnaasium (mreal.edupage.org)
-// Scriptable (iPhone). Размеры: маленький, средний, большой.
-//
-// • Расписание берётся прямо с EduPage школы, вместе с ЗАМЕНАМИ.
-// • Замены проверяются примерно раз в 30 минут. О новой замене приходит уведомление.
-// • Класс и группа выбираются один раз и запоминаются.
-// • Фон: любая картинка из Фото, а информация на полупрозрачном размытом стекле.
+// Виджет «Уроки» для Scriptable (iPhone). Расписание EduPage с заменами.
+// Размеры: маленький, средний, большой.  Сайт: https://kkostyy.github.io/Timetable-/
 //
 // КАК ПОЛЬЗОВАТЬСЯ
-// 1. Открой скрипт в Scriptable, нажми ▶ → «Выбрать класс» (потом спросит группы).
-// 2. По желанию: ▶ → «Выбрать картинку для фона».
-// 3. Добавь виджет Scriptable на экран домой и выбери в нём этот скрипт.
-//    В поле «Parameter» виджета можно написать класс (например 7a): этот виджет
-//    будет показывать именно его, так можно поставить виджеты для разных классов.
+// 1. Скопируй весь этот текст в новый скрипт Scriptable и нажми ▶.
+// 2. «Школа» — вставь любую ссылку на расписание EduPage (по умолчанию mreal).
+// 3. «Класс и группы», «Тема», «Фото фона» — по желанию.
+// 4. Экран Домой → зажать → «+» → Scriptable → выбрать этот скрипт.
+//    В поле «Parameter» можно написать класс (например 7a) — тогда этот виджет всегда его.
+//
+// Этот файл собирается из scriptable/Uroki.template.js (иконки и словарь — из web/).
 
-// ================= НАСТРОЙКИ =================
-const SCHOOL = "https://mreal.edupage.org";
-const CHECK_EVERY_MIN = 30;        // как часто проверять замены
-const NOTIFY_CHANGES = true;       // уведомлять о новых заменах (сегодня и завтра)
-const LANG = "ru";                 // "ru" — названия предметов по-русски, "et" — как на EduPage
-const SHOW_BREAKS = true;          // показывать обед/перемену из расписания
-// Не показывать предметы, в названии которых есть эти слова (как на EduPage, без учёта регистра).
-// По умолчанию скрыты доп. уроки эстонского для новоприбывших, они стоят сразу у многих классов.
-const HIDE_SUBJECTS = ["uussisserändaja"];
+const CHECK_EVERY_MIN = 30;
+const NOTIFY_CHANGES = true;
 
-// Стекло поверх картинки
-const GLASS = {
-  inset: 8,                         // отступ стекла от края виджета (pt)
-  radius: 18,                       // скругление стекла
-  blur: 16,                         // сила размытия
-  tint: "rgba(20,20,25,0.28)",      // затемнение стекла (последнее число: 0 прозрачно, 1 непрозрачно)
-  sheen: "rgba(255,255,255,0.10)",  // светлый «блик» стекла
-  border: "rgba(255,255,255,0.35)", // тонкая рамка
-  dimPhoto: 0.08,                   // лёгкое затемнение всей картинки
-};
-// Фон, если картинка не выбрана (как в видео)
-const FALLBACK_BG = ["#B8862E", "#6E4716"];
+// ================= ИКОНКИ И СЛОВАРЬ (подставляются при сборке) =================
+const ICONS = {"icons":{"book":"M7 3 L17 3 C18.1 3 19 3.9 19 5 L19 19 C19 20.1 18.1 21 17 21 L7 21 C5.9 21 5 20.1 5 19 L5 5 C5 3.9 5.9 3 7 3 Z M8.5 3 L8.5 21 M11.5 8 L16 8 M11.5 11 L15 11","literature":"M12 6 C9 4.5 6 4.5 3 5.5 L3 19 C6 18 9 18 12 19.5 C15 18 18 18 21 19 L21 5.5 C18 4.5 15 4.5 12 6 Z M12 6 L12 19.5","russian":"M4 20 L5 15.5 L15.5 5 C16.3 4.2 17.7 4.2 18.5 5 L19 5.5 C19.8 6.3 19.8 7.7 19 8.5 L8.5 19 Z M13.5 7 L17 10.5 M12 20 L20 20","estonian":"M6 4 L18 4 C19.1 4 20 4.9 20 6 L20 14 C20 15.1 19.1 16 18 16 L11 16 L7 19.5 L7 16 L6 16 C4.9 16 4 15.1 4 14 L4 6 C4 4.9 4.9 4 6 4 Z M7.5 7.5 L16.5 7.5 M7.5 10 L16.5 10 M7.5 12.5 L13 12.5","english":"M6 4 L18 4 C19.1 4 20 4.9 20 6 L20 14 C20 15.1 19.1 16 18 16 L11 16 L7 19.5 L7 16 L6 16 C4.9 16 4 15.1 4 14 L4 6 C4 4.9 4.9 4 6 4 Z M9 13 L12 7 L15 13 M10.2 11 L13.8 11","german":"M6 4 L18 4 C19.1 4 20 4.9 20 6 L20 14 C20 15.1 19.1 16 18 16 L11 16 L7 19.5 L7 16 L6 16 C4.9 16 4 15.1 4 14 L4 6 C4 4.9 4.9 4 6 4 Z M10 7 L10 13 L11.5 13 C13.5 13 14.5 11.8 14.5 10 C14.5 8.2 13.5 7 11.5 7 Z","math":"M8 5.5 L8 10.5 M5.5 8 L10.5 8 M13.5 8 L18.5 8 M6 14 L10 18 M10 14 L6 18 M13.5 14.8 L18.5 14.8 M13.5 17.2 L18.5 17.2","geometry":"M4 20 L4 5 L19 20 Z M7 17 L7 12 L12 17 Z M4 9 L6 9 M4 13 L5.5 13","chart":"M4 20 L20 20 M7 17 L7 12 M12 17 L12 8 M17 17 L17 5","history":"M4 9 L12 4 L20 9 Z M5 20 L19 20 M4 22 L20 22 M7 11.5 L7 18 M12 11.5 L12 18 M17 11.5 L17 18","society":"M12 4 L12 20 M8 20 L16 20 M5 7 L19 7 M3 13 L5 7 L7 13 M3 13 C3.5 15 6.5 15 7 13 M17 13 L19 7 L21 13 M17 13 C17.5 15 20.5 15 21 13","human":"M15.5 7.5 C15.5 9.43 13.93 11 12 11 C10.07 11 8.5 9.43 8.5 7.5 C8.5 5.57 10.07 4 12 4 C13.93 4 15.5 5.57 15.5 7.5 Z M5.5 20.5 C5.5 15.8 8.4 13.5 12 13.5 C15.6 13.5 18.5 15.8 18.5 20.5","family":"M4 11 L12 4 L20 11 M6 9.5 L6 20 L18 20 L18 9.5 M10 20 L10 15 L14 15 L14 20","pe":"M20.5 12 C20.5 16.69 16.69 20.5 12 20.5 C7.31 20.5 3.5 16.69 3.5 12 C3.5 7.31 7.31 3.5 12 3.5 C16.69 3.5 20.5 7.31 20.5 12 Z M3.5 12 L20.5 12 M12 3.5 L12 20.5 M6 6 C8.8 8.8 8.8 15.2 6 18 M18 6 C15.2 8.8 15.2 15.2 18 18","swim":"M3 16 C5 14.5 7 14.5 9 16 C11 17.5 13 17.5 15 16 C17 14.5 19 14.5 21 16 M3 20 C5 18.5 7 18.5 9 20 C11 21.5 13 21.5 15 20 C17 18.5 19 18.5 21 20 M6 12 L10 8.5 L13.5 11.5 M18.5 7.5 C18.5 8.6 17.6 9.5 16.5 9.5 C15.4 9.5 14.5 8.6 14.5 7.5 C14.5 6.4 15.4 5.5 16.5 5.5 C17.6 5.5 18.5 6.4 18.5 7.5 Z","stopwatch":"M19 13.5 C19 17.37 15.87 20.5 12 20.5 C8.13 20.5 5 17.37 5 13.5 C5 9.63 8.13 6.5 12 6.5 C15.87 6.5 19 9.63 19 13.5 Z M12 13.5 L12 10 M10 3 L14 3 M12 3 L12 6.5 M18 7.5 L19.5 6","physics":"M21 12 C21 13.99 16.97 15.6 12 15.6 C7.03 15.6 3 13.99 3 12 C3 10.01 7.03 8.4 12 8.4 C16.97 8.4 21 10.01 21 12 Z M16.5 19.79 C14.78 20.79 11.37 18.1 8.88 13.8 C6.4 9.5 5.78 5.2 7.5 4.21 C9.22 3.21 12.63 5.9 15.12 10.2 C17.6 14.5 18.22 18.8 16.5 19.79 Z M7.5 19.79 C5.78 18.8 6.4 14.5 8.88 10.2 C11.37 5.9 14.78 3.21 16.5 4.21 C18.22 5.2 17.6 9.5 15.12 13.8 C12.63 18.1 9.22 20.79 7.5 19.79 Z M13.2 12 C13.2 12.66 12.66 13.2 12 13.2 C11.34 13.2 10.8 12.66 10.8 12 C10.8 11.34 11.34 10.8 12 10.8 C12.66 10.8 13.2 11.34 13.2 12 Z","chemistry":"M9.5 3 L14.5 3 M10.5 3 L10.5 9 L5 18.5 C4.3 19.7 5.2 21 6.5 21 L17.5 21 C18.8 21 19.7 19.7 19 18.5 L13.5 9 L13.5 3 M7.4 15 L16.6 15","biology":"M5 19 C5 10 10 5 19 5 C19 14 14 19 5 19 Z M5 19 L14 10 M10 14 L13 14 M12 12 L12 9","geography":"M20.5 12 C20.5 16.69 16.69 20.5 12 20.5 C7.31 20.5 3.5 16.69 3.5 12 C3.5 7.31 7.31 3.5 12 3.5 C16.69 3.5 20.5 7.31 20.5 12 Z M15.8 12 C15.8 16.69 14.1 20.5 12 20.5 C9.9 20.5 8.2 16.69 8.2 12 C8.2 7.31 9.9 3.5 12 3.5 C14.1 3.5 15.8 7.31 15.8 12 Z M3.5 12 L20.5 12 M4.8 8 L19.2 8 M4.8 16 L19.2 16","nature":"M12 20 L12 11 M12 13 C12 9.5 9.5 7 6 7 C6 10.5 8.5 13 12 13 M12 11 C12 7 14.5 4.5 18.5 4.5 C18.5 8.5 16 11 12 11 M7 20 L17 20","science":"M17 10.5 C17 14.09 14.09 17 10.5 17 C6.91 17 4 14.09 4 10.5 C4 6.91 6.91 4 10.5 4 C14.09 4 17 6.91 17 10.5 Z M15.3 15.3 L20.5 20.5 M8 12.5 C8.8 10 10 8.8 12.5 8","music":"M9 18 L9 6 L19 4 L19 16 M9 9.5 L19 7.5 M9 18 C9 19.38 7.88 20.5 6.5 20.5 C5.12 20.5 4 19.38 4 18 C4 16.62 5.12 15.5 6.5 15.5 C7.88 15.5 9 16.62 9 18 Z M19 16 C19 17.38 17.88 18.5 16.5 18.5 C15.12 18.5 14 17.38 14 16 C14 14.62 15.12 13.5 16.5 13.5 C17.88 13.5 19 14.62 19 16 Z","computer":"M6.5 5 L17.5 5 C18.33 5 19 5.67 19 6.5 L19 13.5 C19 14.33 18.33 15 17.5 15 L6.5 15 C5.67 15 5 14.33 5 13.5 L5 6.5 C5 5.67 5.67 5 6.5 5 Z M3 19 L5 15.5 L19 15.5 L21 19 Z","code":"M8 8 L4 12 L8 16 M16 8 L20 12 L16 16 M13.5 6 L10.5 18","tech":"M8 4 L17 4 C18.1 4 19 4.9 19 6 L19 7 C19 8.1 18.1 9 17 9 L8 9 C6.6 9 5 7.9 5 6.5 C5 5.1 6.6 4 8 4 Z M11.5 9 L11.5 20 C11.5 20.6 11.9 21 12.5 21 C13.1 21 13.5 20.6 13.5 20 L13.5 9","art":"M12 3 C7 3 3 6.8 3 11.5 C3 16.2 7 20 11.5 20 C13 20 13.5 19 13 17.8 C12.4 16.4 13.3 15 14.8 15 L17 15 C19.2 15 21 13.2 21 11 C21 6.6 17 3 12 3 Z M8.7 11 C8.7 11.66 8.16 12.2 7.5 12.2 C6.84 12.2 6.3 11.66 6.3 11 C6.3 10.34 6.84 9.8 7.5 9.8 C8.16 9.8 8.7 10.34 8.7 11 Z M10.7 7 C10.7 7.66 10.16 8.2 9.5 8.2 C8.84 8.2 8.3 7.66 8.3 7 C8.3 6.34 8.84 5.8 9.5 5.8 C10.16 5.8 10.7 6.34 10.7 7 Z M15.2 6.5 C15.2 7.16 14.66 7.7 14 7.7 C13.34 7.7 12.8 7.16 12.8 6.5 C12.8 5.84 13.34 5.3 14 5.3 C14.66 5.3 15.2 5.84 15.2 6.5 Z M18.7 10 C18.7 10.66 18.16 11.2 17.5 11.2 C16.84 11.2 16.3 10.66 16.3 10 C16.3 9.34 16.84 8.8 17.5 8.8 C18.16 8.8 18.7 9.34 18.7 10 Z","bell":"M6 17 L6 11 C6 7.7 8.7 5 12 5 C15.3 5 18 7.7 18 11 L18 17 M4 17 L20 17 M10 20 C10.5 21.2 13.5 21.2 14 20 M12 3 L12 5","speech":"M6 4 L18 4 C19.1 4 20 4.9 20 6 L20 14 C20 15.1 19.1 16 18 16 L11 16 L7 19.5 L7 16 L6 16 C4.9 16 4 15.1 4 14 L4 6 C4 4.9 4.9 4 6 4 Z M9.4 10 C9.4 10.5 9 10.9 8.5 10.9 C8 10.9 7.6 10.5 7.6 10 C7.6 9.5 8 9.1 8.5 9.1 C9 9.1 9.4 9.5 9.4 10 Z M12.9 10 C12.9 10.5 12.5 10.9 12 10.9 C11.5 10.9 11.1 10.5 11.1 10 C11.1 9.5 11.5 9.1 12 9.1 C12.5 9.1 12.9 9.5 12.9 10 Z M16.4 10 C16.4 10.5 16 10.9 15.5 10.9 C15 10.9 14.6 10.5 14.6 10 C14.6 9.5 15 9.1 15.5 9.1 C16 9.1 16.4 9.5 16.4 10 Z","library":"M4.8 4 L7.2 4 C7.64 4 8 4.36 8 4.8 L8 19.2 C8 19.64 7.64 20 7.2 20 L4.8 20 C4.36 20 4 19.64 4 19.2 L4 4.8 C4 4.36 4.36 4 4.8 4 Z M10.3 6 L12.7 6 C13.14 6 13.5 6.36 13.5 6.8 L13.5 19.2 C13.5 19.64 13.14 20 12.7 20 L10.3 20 C9.86 20 9.5 19.64 9.5 19.2 L9.5 6.8 C9.5 6.36 9.86 6 10.3 6 Z M15 7.2 L18.6 6.4 L21.2 19 L17.6 19.8 Z M4 8 L8 8 M9.5 10 L13.5 10","finance":"M20.5 12 C20.5 16.69 16.69 20.5 12 20.5 C7.31 20.5 3.5 16.69 3.5 12 C3.5 7.31 7.31 3.5 12 3.5 C16.69 3.5 20.5 7.31 20.5 12 Z M15 8.6 C14.2 7.6 13.1 7 12 7 C9.8 7 8 9.2 8 12 C8 14.8 9.8 17 12 17 C13.1 17 14.2 16.4 15 15.4 M6.5 10.8 L12 10.8 M6.5 13.2 L12 13.2","defense":"M12 3 L19.5 6 L19.5 11.5 C19.5 16 16.3 19.6 12 21 C7.7 19.6 4.5 16 4.5 11.5 L4.5 6 Z M9 12 L11.2 14.2 L15.3 10","career":"M5.5 7.5 L18.5 7.5 C19.6 7.5 20.5 8.4 20.5 9.5 L20.5 17.5 C20.5 18.6 19.6 19.5 18.5 19.5 L5.5 19.5 C4.4 19.5 3.5 18.6 3.5 17.5 L3.5 9.5 C3.5 8.4 4.4 7.5 5.5 7.5 Z M9 7.5 L9 5.5 C9 4.7 9.7 4 10.5 4 L13.5 4 C14.3 4 15 4.7 15 5.5 L15 7.5 M3.5 12.5 L20.5 12.5 M11 12.5 L11 14.5 L13 14.5 L13 12.5","lunch":"M18 12 C18 15.04 15.54 17.5 12.5 17.5 C9.46 17.5 7 15.04 7 12 C7 8.96 9.46 6.5 12.5 6.5 C15.54 6.5 18 8.96 18 12 Z M15.3 12 C15.3 13.55 14.05 14.8 12.5 14.8 C10.95 14.8 9.7 13.55 9.7 12 C9.7 10.45 10.95 9.2 12.5 9.2 C14.05 9.2 15.3 10.45 15.3 12 Z M4 4 L4 10 M2.8 4 L2.8 8.3 C2.8 9.3 3.3 10 4 10 C4.7 10 5.2 9.3 5.2 8.3 L5.2 4 M4 10 L4 20 M21 20 L21 4 C19.6 5.4 19.2 9 19.6 12 L21 12","break":"M5 9 L16 9 L16 15 C16 17.8 13.8 20 11 20 L10 20 C7.2 20 5 17.8 5 15 Z M16 11 L17.5 11 C18.9 11 20 12.1 20 13.5 C20 14.9 18.9 16 17.5 16 L16 16 M8.5 3.5 C9.5 4.5 7.5 5.5 8.5 6.5 M12.5 3.5 C13.5 4.5 11.5 5.5 12.5 6.5","choir":"M12 3 L12 3 C13.66 3 15 4.34 15 6 L15 10 C15 11.66 13.66 13 12 13 L12 13 C10.34 13 9 11.66 9 10 L9 6 C9 4.34 10.34 3 12 3 Z M6 11 C6 14.3 8.7 17 12 17 C15.3 17 18 14.3 18 11 M12 17 L12 21 M9 21 L15 21","club":"M12 3.5 L14.35 9.26 L20.56 9.72 L15.8 13.74 L17.29 19.78 L12 16.5 L6.71 19.78 L8.2 13.74 L3.44 9.72 L9.65 9.26 Z","help":"M9 17 C9 15 8 14 7.3 13 C6.5 11.9 6 10.6 6 9.2 C6 5.8 8.7 3 12 3 C15.3 3 18 5.8 18 9.2 C18 10.6 17.5 11.9 16.7 13 C16 14 15 15 15 17 Z M9.5 20 L14.5 20 M10.5 22 L13.5 22","traffic":"M11 2.5 L13 2.5 C14.66 2.5 16 3.84 16 5.5 L16 18.5 C16 20.16 14.66 21.5 13 21.5 L11 21.5 C9.34 21.5 8 20.16 8 18.5 L8 5.5 C8 3.84 9.34 2.5 11 2.5 Z M13.6 7 C13.6 7.88 12.88 8.6 12 8.6 C11.12 8.6 10.4 7.88 10.4 7 C10.4 6.12 11.12 5.4 12 5.4 C12.88 5.4 13.6 6.12 13.6 7 Z M13.6 12 C13.6 12.88 12.88 13.6 12 13.6 C11.12 13.6 10.4 12.88 10.4 12 C10.4 11.12 11.12 10.4 12 10.4 C12.88 10.4 13.6 11.12 13.6 12 Z M13.6 17 C13.6 17.88 12.88 18.6 12 18.6 C11.12 18.6 10.4 17.88 10.4 17 C10.4 16.12 11.12 15.4 12 15.4 C12.88 15.4 13.6 16.12 13.6 17 Z","city":"M3 21 L21 21 M5 21 L5 9 L11 9 L11 21 M11 21 L11 4 L19 4 L19 21 M14 8 L16 8 M14 12 L16 12 M14 16 L16 16 M7.5 13 L8.5 13 M7.5 17 L8.5 17","group":"M12 8 C12 9.66 10.66 11 9 11 C7.34 11 6 9.66 6 8 C6 6.34 7.34 5 9 5 C10.66 5 12 6.34 12 8 Z M3.5 19 C3.5 15.4 6 13.5 9 13.5 C12 13.5 14.5 15.4 14.5 19 M16 5.5 C17.7 5.5 19 6.8 19 8.5 C19 10.2 17.7 11.5 16 11.5 M17 13.8 C19.2 14.3 20.5 16.2 20.5 19","ui_home":"M4 10.5 L12 4 L20 10.5 L20 18.5 C20 19.6 19.1 20.5 18 20.5 L6 20.5 C4.9 20.5 4 19.6 4 18.5 Z M9.5 20.5 L9.5 15 L14.5 15 L14.5 20.5","ui_calendar":"M6.5 5 L17.5 5 C19.16 5 20.5 6.34 20.5 8 L20.5 17.5 C20.5 19.16 19.16 20.5 17.5 20.5 L6.5 20.5 C4.84 20.5 3.5 19.16 3.5 17.5 L3.5 8 C3.5 6.34 4.84 5 6.5 5 Z M3.5 10 L20.5 10 M8 3 L8 7 M16 3 L16 7 M7.5 14 L9 14 M11.25 14 L12.75 14 M15 14 L16.5 14 M7.5 17 L9 17 M11.25 17 L12.75 17","ui_swap":"M4 8 L18 8 M14.5 4.5 L18 8 L14.5 11.5 M20 16 L6 16 M9.5 12.5 L6 16 L9.5 19.5","ui_list":"M5.5 3.5 L8.5 3.5 C9.6 3.5 10.5 4.4 10.5 5.5 L10.5 8.5 C10.5 9.6 9.6 10.5 8.5 10.5 L5.5 10.5 C4.4 10.5 3.5 9.6 3.5 8.5 L3.5 5.5 C3.5 4.4 4.4 3.5 5.5 3.5 Z M15.5 3.5 L18.5 3.5 C19.6 3.5 20.5 4.4 20.5 5.5 L20.5 8.5 C20.5 9.6 19.6 10.5 18.5 10.5 L15.5 10.5 C14.4 10.5 13.5 9.6 13.5 8.5 L13.5 5.5 C13.5 4.4 14.4 3.5 15.5 3.5 Z M5.5 13.5 L8.5 13.5 C9.6 13.5 10.5 14.4 10.5 15.5 L10.5 18.5 C10.5 19.6 9.6 20.5 8.5 20.5 L5.5 20.5 C4.4 20.5 3.5 19.6 3.5 18.5 L3.5 15.5 C3.5 14.4 4.4 13.5 5.5 13.5 Z M15.5 13.5 L18.5 13.5 C19.6 13.5 20.5 14.4 20.5 15.5 L20.5 18.5 C20.5 19.6 19.6 20.5 18.5 20.5 L15.5 20.5 C14.4 20.5 13.5 19.6 13.5 18.5 L13.5 15.5 C13.5 14.4 14.4 13.5 15.5 13.5 Z","ui_gear":"M15 12 C15 13.66 13.66 15 12 15 C10.34 15 9 13.66 9 12 C9 10.34 10.34 9 12 9 C13.66 9 15 10.34 15 12 Z M12 2.8 L12 5.2 M12 18.8 L12 21.2 M2.8 12 L5.2 12 M18.8 12 L21.2 12 M5.5 5.5 L7.2 7.2 M16.8 16.8 L18.5 18.5 M5.5 18.5 L7.2 16.8 M16.8 7.2 L18.5 5.5 M18.8 12 C18.8 15.76 15.76 18.8 12 18.8 C8.24 18.8 5.2 15.76 5.2 12 C5.2 8.24 8.24 5.2 12 5.2 C15.76 5.2 18.8 8.24 18.8 12 Z","ui_dots":"M8 4 L16 4 C18.21 4 20 5.79 20 8 L20 16 C20 18.21 18.21 20 16 20 L8 20 C5.79 20 4 18.21 4 16 L4 8 C4 5.79 5.79 4 8 4 Z M8.5 12 L8.6 12 M12 12 L12.1 12 M15.4 12 L15.5 12","ui_back":"M19 12 L5 12 M11 6 L5 12 L11 18","ui_arrow":"M5 12 L19 12 M13 6 L19 12 L13 18","ui_refresh":"M20 11 C19.5 7 16.1 4 12 4 C7.6 4 4 7.6 4 12 C4 16.4 7.6 20 12 20 C15 20 17.6 18.4 19 16 M20 4 L20 11 L13 11","ui_filter":"M4 7 L14 7 M18 7 L20 7 M4 17 L6 17 M10 17 L20 17 M18 7 C18 8.1 17.1 9 16 9 C14.9 9 14 8.1 14 7 C14 5.9 14.9 5 16 5 C17.1 5 18 5.9 18 7 Z M10 17 C10 18.1 9.1 19 8 19 C6.9 19 6 18.1 6 17 C6 15.9 6.9 15 8 15 C9.1 15 10 15.9 10 17 Z","ui_image":"M6.5 4.5 L17.5 4.5 C19.16 4.5 20.5 5.84 20.5 7.5 L20.5 16.5 C20.5 18.16 19.16 19.5 17.5 19.5 L6.5 19.5 C4.84 19.5 3.5 18.16 3.5 16.5 L3.5 7.5 C3.5 5.84 4.84 4.5 6.5 4.5 Z M3.5 16 L8.5 11 L13 15.5 L15.5 13 L20.5 18 M17.1 9 C17.1 9.88 16.38 10.6 15.5 10.6 C14.62 10.6 13.9 9.88 13.9 9 C13.9 8.12 14.62 7.4 15.5 7.4 C16.38 7.4 17.1 8.12 17.1 9 Z","ui_plus":"M12 5 L12 19 M5 12 L19 12","ui_link":"M10 14 L14 10 M8.5 11.5 L6.5 13.5 C5 15 5 17.5 6.5 19 C8 20.5 10.5 20.5 12 19 L14 17 M15.5 12.5 L17.5 10.5 C19 9 19 6.5 17.5 5 C16 3.5 13.5 3.5 12 5 L10 7","ui_palette":"M12 3 C7 3 3 6.8 3 11.5 C3 16.2 7 20 11.5 20 C13 20 13.5 19 13 17.8 C12.4 16.4 13.3 15 14.8 15 L17 15 C19.2 15 21 13.2 21 11 C21 6.6 17 3 12 3 Z M9.2 10 C9.2 10.66 8.66 11.2 8 11.2 C7.34 11.2 6.8 10.66 6.8 10 C6.8 9.34 7.34 8.8 8 8.8 C8.66 8.8 9.2 9.34 9.2 10 Z M13.2 7 C13.2 7.66 12.66 8.2 12 8.2 C11.34 8.2 10.8 7.66 10.8 7 C10.8 6.34 11.34 5.8 12 5.8 C12.66 5.8 13.2 6.34 13.2 7 Z M17.2 9.5 C17.2 10.16 16.66 10.7 16 10.7 C15.34 10.7 14.8 10.16 14.8 9.5 C14.8 8.84 15.34 8.3 16 8.3 C16.66 8.3 17.2 8.84 17.2 9.5 Z","ui_school":"M2.5 9 L12 4.5 L21.5 9 L12 13.5 Z M6.5 11 L6.5 16 C6.5 17.5 9 19 12 19 C15 19 17.5 17.5 17.5 16 L17.5 11 M21.5 9 L21.5 14"},"map":[["обед","lunch"],["soogi","lunch"],["перемена","break"],["vahetund","break"],["хор","choir"],["koor","choir"],["кружок","club"],["ringitund","club"],["эстонск","estonian"],["eesti","estonian"],["русск","russian"],["vene","russian"],["англ","english"],["inglise","english"],["немец","german"],["saksa","german"],["литератур","literature"],["kirjandus","literature"],["эконом","chart"],["majandus","chart"],["планиметр","geometry"],["planimeetria","geometry"],["математ","math"],["matem","math"],["mat-ka","math"],["истори","history"],["ajalugu","history"],["обществ","society"],["uhiskond","society"],["семье","family"],["perekonna","family"],["человек","human"],["inimese","human"],["бассейн","swim"],["bassein","swim"],["физкульт","pe"],["физра","pe"],["kehali","pe"],["liikumis","pe"],["трениров","stopwatch"],["treening","stopwatch"],["спорт","stopwatch"],["sport","stopwatch"],["физик","physics"],["fuusika","physics"],["хими","chemistry"],["keemi","chemistry"],["биолог","biology"],["bioloogia","biology"],["географ","geography"],["geograafia","geography"],["природ","nature"],["loodusope","nature"],["естеств","science"],["loodusteadus","science"],["музык","music"],["muusika","music"],["программ","code"],["programmeerim","code"],["информат","computer"],["arvuti","computer"],["технолог","tech"],["трудов","tech"],["kasitoo","tech"],["tehnoloogia","tech"],["tooopetus","tech"],["изо","art"],["kunst","art"],["классный","bell"],["klassijuhat","bell"],["логопед","speech"],["logopeed","speech"],["библиот","library"],["raamatukogu","library"],["финанс","finance"],["rahatarkus","finance"],["оборона","defense"],["riigikaitse","defense"],["профориент","career"],["karjaari","career"],["исследоват","science"],["uurimistoo","science"],["дорожн","traffic"],["liiklus","traffic"],["таллинн","city"],["kodulinn","city"],["помощь","help"],["opiabi","help"],["цифров","computer"],["digioskus","computer"],["it ","computer"],["самостоят","book"],["практик","tech"],["специалист","group"],["tugispetsialist","group"],["продлён","group"],["pikapaeva","group"]]};
+const DICT = {"ru":[["uussisserandaja","Эстонский (доп.)"],["soogi","Обед"],["ouevahetund","Перемена"],["vahetund","Перемена"],["koor","Хор"],["ringitund","Кружок"],["inimeseopetus+keh","Человековедение + физра"],["eesti kirjandus","Эстонская литература"],["vene keel ja kultuur","Русский язык и культура"],["vene keel","Русский язык"],["arialane inglise","Деловой английский"],["inglise","Английский"],["saksa","Немецкий"],["eesti keel","Эстонский язык"],["suuline eesti","Эстонский язык"],["praktilise eesti","Эстонский язык"],["kirjandus","Литература"],["majandusmatemaatika","Эконом. математика"],["matemaatika","Математика"],["mat-ka","Математика"],["planimeetria","Планиметрия"],["ajalugu","История"],["uhiskonnaopetus","Обществоведение"],["inimeseopetus","Человековедение"],["perekonnaopetus","Семьеведение"],["fuusika","Физика"],["keemi","Химия"],["elukeemia","Химия"],["bioloogia","Биология"],["geograafia","География"],["loodusopetus","Природоведение"],["loodusteadused","Естествознание"],["bassein","Бассейн"],["kehali","Физкультура"],["liikumisopetus","Физкультура"],["loovliikumine","Физкультура"],["treening","Тренировка"],["sport","Спорт"],["muusika","Музыка"],["arvuti","Информатика"],["programmeerim","Программирование"],["kasitoo","Технология"],["tehnoloogia","Технология"],["tooopetus","Трудовое обучение"],["toiduainete","Технология"],["kunst","ИЗО"],["klassijuhat","Классный час"],["logopeed","Логопед"],["opiabi","Учебная помощь"],["tugispetsialist","Специалисты поддержки"],["pikapaeva","Продлёнка"],["raamatukogu","Библиотека"],["rahatarkus","Финансовая грамотность"],["riigikaitse","Гос. оборона"],["karjaari","Профориентация"],["uurimistoo","Исследовательская работа"],["kodulinn","Родной город Таллинн"],["liiklus","Правила дорожного движения"],["ruhmajuhendaja","Классный час"],["digioskus","Цифровые навыки"],["iseseisev","Самостоятельная работа"],["praktika","Практика"]]};
 
-// ================= ЦВЕТА =================
-const C = {
-  panel: new Color("#FFFFFF", 0.13),
-  iconBg: new Color("#FFFFFF", 0.18),
-  chip: new Color("#000000", 0.25),
-  chipChanged: new Color("#FF9F0A", 0.9),
-  text: new Color("#FFFFFF"),
-  dim: new Color("#FFFFFF", 0.75),
-  dotOff: new Color("#FFFFFF", 0.3),
-  shadow: new Color("#000000", 0.35),
-};
+// ================= ТЕМЫ (как в приложении) =================
+const PRESETS = [
+  { id: "coffee", name: "Кофе", bg: "#14100C", card: "#221B15", brown: "#8A6A48", accent: "#FDE58A", text: "#FFFFFF" },
+  { id: "night", name: "Ночь", bg: "#0B0B10", card: "#17171F", brown: "#4B4A7A", accent: "#B4A8FF", text: "#FFFFFF" },
+  { id: "ocean", name: "Океан", bg: "#07131F", card: "#0F2233", brown: "#2F6A8F", accent: "#7FE0FF", text: "#FFFFFF" },
+  { id: "mint", name: "Мята", bg: "#09140F", card: "#13241E", brown: "#2E7A68", accent: "#B8F5A0", text: "#FFFFFF" },
+  { id: "sunset", name: "Закат", bg: "#170C12", card: "#26141F", brown: "#8E3F5C", accent: "#FFC27A", text: "#FFFFFF" },
+  { id: "sakura", name: "Сакура", bg: "#1A0F14", card: "#2A1820", brown: "#A0577A", accent: "#FFC8DA", text: "#FFFFFF" },
+  { id: "lavender", name: "Лаванда", bg: "#110F1B", card: "#1E1930", brown: "#6B5AB8", accent: "#FFE680", text: "#FFFFFF" },
+  { id: "forest", name: "Лес", bg: "#0C110B", card: "#182016", brown: "#5A7347", accent: "#DDF59A", text: "#FFFFFF" },
+  { id: "paper", name: "Бумага", bg: "#EFE7DA", card: "#FFFFFF", brown: "#B08A5E", accent: "#2B2118", text: "#1F1710" },
+  { id: "mono", name: "Графит", bg: "#0D0D0E", card: "#1C1C1E", brown: "#4A4A50", accent: "#FFFFFF", text: "#FFFFFF" },
+];
 
 // ================= ФАЙЛЫ =================
 const fm = FileManager.local();
-const DIR = fm.joinPath(fm.documentsDirectory(), "uroki-mreal");
+const DIR = fm.joinPath(fm.documentsDirectory(), "uroki");
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 const P = (n) => fm.joinPath(DIR, n);
 const readJSON = (n, fb) => { try { if (fm.fileExists(P(n))) return JSON.parse(fm.readString(P(n))); } catch (e) {} return fb; };
 const writeJSON = (n, o) => fm.writeString(P(n), JSON.stringify(o));
 
+const settings = Object.assign({ school: "mreal.edupage.org", lang: "ru", showBreaks: true, hide: ["uussisserändaja"], theme: "coffee", groups: {} }, readJSON("settings.json", {}));
+const saveSettings = () => writeJSON("settings.json", settings);
+const KEY = () => settings.school.replace(".edupage.org", "").replace(/\W/g, "_");
+
+// ================= ЦВЕТА =================
+function hexToRgb(h) { const n = parseInt(String(h).replace("#", ""), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function mix(a, b, t) { const x = hexToRgb(a), y = hexToRgb(b); return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join(""); }
+function lum(h) { const [r, g, b] = hexToRgb(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }
+function theme() {
+  const t = Object.assign({}, PRESETS.find((p) => p.id === settings.theme) || PRESETS[0], settings.customTheme || {});
+  const light = lum(t.bg) > 0.4;
+  return {
+    bg: new Color(t.bg), card: new Color(t.card), card2: new Color(mix(t.card, t.text, light ? 0.05 : 0.07)),
+    brown: new Color(t.brown), accent: new Color(t.accent), text: new Color(t.text),
+    muted: new Color(mix(t.text, t.card, 0.42)),
+    onAccent: new Color(lum(t.accent) > 0.42 ? "#1A140E" : "#FFFFFF"),
+    onBrown: new Color(lum(t.brown) > 0.42 ? "#1A140E" : "#FFFFFF"),
+  };
+}
+
 // ================= ДАТЫ =================
 const pad = (n) => String(n).padStart(2, "0");
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-function atTime(dateStr, hm) {
-  const [y, mo, da] = dateStr.split("-").map(Number);
-  const [h, mi] = hm.split(":").map(Number);
-  return new Date(y, mo - 1, da, h, mi, 0, 0);
-}
+const atTime = (ds, hm) => { const [y, mo, da] = ds.split("-").map(Number); const [h, mi] = hm.split(":").map(Number); return new Date(y, mo - 1, da, h, mi); };
 const hmText = (hm) => hm.replace(/^0(\d)/, "$1");
 const schoolYear = (d) => (d.getMonth() >= 7 ? d.getFullYear() : d.getFullYear() - 1);
 const DAY_FULL = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
-const DAY_SHORT = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+function dayLabel(ds, now) {
+  const a = new Date(now); a.setHours(0, 0, 0, 0);
+  const diff = Math.round((atTime(ds, "00:00") - a) / 86400e3);
+  return diff === 0 ? "Сегодня" : diff === 1 ? "Завтра" : DAY_FULL[atTime(ds, "00:00").getDay()];
+}
 
 // ================= EDUPAGE =================
+function parseEduLink(input) {
+  let s = String(input || "").trim();
+  if (!s) return null;
+  if (!/^https?:\/\//i.test(s)) s = "https://" + s;
+  const m = s.match(/^https?:\/\/([a-z0-9-]+\.edupage\.org)(\/[^#]*)?/i);
+  if (!m) return null;
+  const cls = (s.match(/[?&#]class=([^&#]+)/) || [])[1] || null;
+  return { host: m[1].toLowerCase(), classId: cls ? decodeURIComponent(cls) : null };
+}
+
 async function post(path, args) {
-  const r = new Request(SCHOOL + path);
+  const r = new Request(`https://${settings.school}${path}`);
   r.method = "POST";
   r.timeoutInterval = 20;
   r.headers = { "Content-Type": "application/json; charset=utf-8" };
@@ -82,49 +95,40 @@ async function post(path, args) {
   return j.r;
 }
 
-// Справочник: классы, предметы, кабинеты, группы, звонки. Обновляется раз в сутки.
 async function loadBase(force) {
-  const cached = readJSON("base.json", null);
-  const fresh = cached && Date.now() - cached.fetched < 24 * 3600e3;
-  if (cached && fresh && !force) return cached;
+  const name = `base_${KEY()}.json`;
+  const cached = readJSON(name, null);
+  if (cached && !force && Date.now() - cached.fetched < 24 * 3600e3) return cached;
   try {
     const now = new Date();
     const viewer = await post("/timetable/server/ttviewer.js?__func=getTTViewerData", [null, schoolYear(now)]);
     const list = (viewer.regular && viewer.regular.timetables) || [];
-    const today = ymd(now);
-    const usable = list.filter((t) => t.datefrom <= today).sort((a, b) => (a.datefrom < b.datefrom ? 1 : -1));
+    const usable = list.filter((t) => t.datefrom <= ymd(now)).sort((a, b) => (a.datefrom < b.datefrom ? 1 : -1));
     const ttNum = (usable[0] && usable[0].tt_num) || viewer.regular.default_num;
     const reg = await post("/timetable/server/regulartt.js?__func=regularttGetData", [null, String(ttNum)]);
     const T = {};
     for (const t of reg.dbiAccessorRes.tables) T[t.id] = t.data_rows || [];
-
-    const base = { fetched: Date.now(), ttNum, subjects: {}, rooms: {}, classes: [], periods: {}, groups: {} };
+    const base = { fetched: Date.now(), subjects: {}, rooms: {}, classes: [], periods: {}, groups: {} };
     T.subjects.forEach((s) => (base.subjects[s.id] = s.name));
     T.classrooms.forEach((r) => (base.rooms[r.id] = r.short || r.name));
     T.periods.forEach((p) => (base.periods[p.period] = p.name || p.period));
-    base.classes = T.classes.map((c) => ({ id: c.id, name: c.name.trim() }));
-
-    // Какие деления на группы реально используются в уроках класса
-    const groupById = {};
-    T.groups.forEach((g) => (groupById[g.id] = g));
-    const usedSubjects = {};
-    T.lessons.forEach((l) => {
-      (l.groupids || []).forEach((gid) => {
-        const g = groupById[gid];
-        if (!g || g.entireclass) return;
-        const key = g.classid + ":" + g.ascttdivision;
-        (usedSubjects[key] = usedSubjects[key] || new Set()).add(base.subjects[l.subjectid] || "");
-      });
-    });
+    base.classes = T.classes.map((c) => ({ id: c.id, name: c.name.split(/,\s+/)[0].trim() }));
+    const gById = {};
+    T.groups.forEach((g) => (gById[g.id] = g));
+    const used = {};
+    T.lessons.forEach((l) => (l.groupids || []).forEach((gid) => {
+      const g = gById[gid];
+      if (!g || g.entireclass) return;
+      const k = g.classid + ":" + g.ascttdivision;
+      (used[k] = used[k] || new Set()).add(base.subjects[l.subjectid] || "");
+    }));
     T.groups.forEach((g) => {
-      if (g.entireclass) return;
-      const key = g.classid + ":" + g.ascttdivision;
-      if (!usedSubjects[key]) return;
-      const cls = (base.groups[g.classid] = base.groups[g.classid] || {});
-      const div = (cls[g.ascttdivision] = cls[g.ascttdivision] || { names: [], subjects: [...usedSubjects[key]] });
-      div.names.push(g.name.trim());
+      if (g.entireclass || !used[g.classid + ":" + g.ascttdivision]) return;
+      const c = (base.groups[g.classid] = base.groups[g.classid] || {});
+      const d = (c[g.ascttdivision] = c[g.ascttdivision] || { names: [], subjects: [...used[g.classid + ":" + g.ascttdivision]] });
+      d.names.push(g.name.trim());
     });
-    writeJSON("base.json", base);
+    writeJSON(name, base);
     return base;
   } catch (e) {
     if (cached) return cached;
@@ -132,634 +136,350 @@ async function loadBase(force) {
   }
 }
 
-// Текущее расписание класса С ЗАМЕНАМИ на эту и следующую неделю.
-async function loadCurrent(base, cls, force) {
-  const name = "current-" + cls.id.replace(/\W/g, "_") + ".json";
+async function loadCurrent(cls, force) {
+  const name = `cur_${KEY()}_${cls.id.replace(/\W/g, "_")}.json`;
   const cached = readJSON(name, null);
-  const fresh = cached && Date.now() - cached.fetched < (CHECK_EVERY_MIN - 2) * 60e3;
-  if (cached && fresh && !force) return { data: cached, offline: false };
+  if (cached && !force && Date.now() - cached.fetched < (CHECK_EVERY_MIN - 2) * 60e3) return cached;
   try {
     const now = new Date();
     const monday = addDays(now, -((now.getDay() + 6) % 7));
     const r = await post("/timetable/server/currenttt.js?__func=curentttGetData", [null, {
-      year: schoolYear(now),
-      datefrom: ymd(monday),
-      dateto: ymd(addDays(monday, 13)),
-      table: "classes",
-      id: cls.id,
-      showColors: true,
-      showIgroupsInClasses: false,
-      showOrig: true,
-      log_module: "CurrentTTView",
+      year: schoolYear(now), datefrom: ymd(monday), dateto: ymd(addDays(monday, 13)), table: "classes", id: cls.id,
+      showColors: true, showIgroupsInClasses: false, showOrig: true, log_module: "CurrentTTView",
     }]);
     const data = { fetched: Date.now(), items: r.ttitems || [] };
     writeJSON(name, data);
-    return { data, offline: false };
+    return data;
   } catch (e) {
-    if (cached) return { data: cached, offline: true };
+    if (cached) return Object.assign({ offline: true }, cached);
     throw e;
   }
 }
 
-// ================= ПЕРЕВОД ПРЕДМЕТОВ =================
-const RU = [
-  ["uussisserandaja", "Эстонский (доп.)"],
-  ["soogi", "Обед"], ["ouevahetund", "Перемена"], ["vahetund", "Перемена"],
-  ["koor", "Хор"], ["ringitund", "Кружок"],
-  ["inimeseopetus+keh", "Человековедение + физра"],
-  ["eesti kirjandus", "Эстонская литература"],
-  ["vene keel ja kultuur", "Русский язык и культура"], ["vene keel", "Русский язык"],
-  ["ariaalane inglise", "Деловой английский"], ["inglise", "Английский"], ["saksa", "Немецкий"],
-  ["eesti keel", "Эстонский язык"], ["suuline eesti", "Эстонский язык"], ["praktilise eesti", "Эстонский язык"],
-  ["kirjandus", "Литература"],
-  ["majandusmatemaatika", "Эконом. математика"], ["matemaatika", "Математика"], ["mat-ka", "Математика"],
-  ["planimeetria", "Планиметрия"],
-  ["ajalugu", "История"], ["uhiskonnaopetus", "Обществоведение"], ["inimeseopetus", "Человековедение"],
-  ["perekonnaopetus", "Семьеведение"],
-  ["fuusika", "Физика"], ["keemi", "Химия"], ["elukeemia", "Химия"], ["bioloogia", "Биология"],
-  ["geograafia", "География"], ["loodusopetus", "Природоведение"], ["loodusteadused", "Естествознание"],
-  ["bassein", "Бассейн"], ["kehali", "Физкультура"], ["liikumisopetus", "Физкультура"], ["loovliikumine", "Физкультура"],
-  ["treening", "Тренировка"], ["sport", "Спорт"],
-  ["muusika", "Музыка"],
-  ["arvuti", "Информатика"], ["programmeerim", "Программирование"],
-  ["kasitoo", "Технология"], ["tehnoloogia", "Технология"], ["tooopetus", "Трудовое обучение"], ["toiduainete", "Технология"],
-  ["kunst", "ИЗО"],
-  ["klassijuhat", "Классный час"], ["logopeed", "Логопед"], ["opiabi", "Учебная помощь"],
-  ["tugispetsialist", "Специалисты поддержки"], ["pikapaeva", "Продлёнка"], ["raamatukogu", "Библиотека"],
-  ["rahatarkus", "Финансовая грамотность"], ["riigikaitse", "Гос. оборона"], ["karjaari", "Профориентация"],
-  ["uurimistoo", "Исследовательская работа"], ["kodulinn", "Родной город Таллинн"], ["liiklus", "Правила дорожного движения"],
-];
+// ================= ПЕРЕВОД, ИКОНКИ, УРОКИ =================
 const plain = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-function subjectName(raw) {
-  if (LANG !== "ru") return raw;
+const subjectName = (raw) => {
+  if (settings.lang !== "ru") return raw;
   const p = plain(raw);
-  for (const [k, ru] of RU) if (p.includes(k)) return ru;
+  for (const [k, ru] of DICT.ru) if (p.includes(k)) return ru;
   return raw;
-}
-const GROUP_RU = [["tudrukud", "девочки"], ["tydrukud", "девочки"], ["poisid", "мальчики"], ["ruhm", "группа"], ["grupp", "группа"], ["gr.", "гр."], ["gr", "гр."]];
-function groupName(raw) {
-  if (LANG !== "ru") return raw;
-  let s = raw;
-  const p = plain(raw);
-  if (p.includes("tudrukud") || p.includes("tydrukud")) s = s.replace(/t[üu]drukud/i, "девочки");
-  if (p.includes("poisid")) s = s.replace(/poisid/i, "мальчики");
-  return s.replace(/r[üu]hm/i, "группа").replace(/\bgr\b\.?/i, "гр.");
-}
+};
+const iconFor = (name) => { const p = plain(name); for (const [k, i] of ICONS.map) if (p.includes(plain(k))) return i; return "book"; };
 
-const ICONS = [
-  ["обед", "🍽️"], ["перемена", "☕️"], ["хор", "🎤"], ["кружок", "🧩"],
-  ["эстонск", "🇪🇪"], ["русск", "📝"], ["англ", "🇬🇧"], ["немец", "🇩🇪"], ["литератур", "📖"],
-  ["математ", "➗"], ["планиметр", "📐"], ["истори", "🏛️"], ["обществ", "⚖️"], ["человек", "🫶"],
-  ["семье", "🏠"], ["физкульт", "⚽️"], ["физра", "⚽️"], ["бассейн", "🏊"], ["трениров", "🏃"], ["спорт", "🏃"],
-  ["физик", "🧲"], ["хими", "🧪"], ["биолог", "🌿"], ["географ", "🌍"], ["природ", "🌱"], ["естеств", "🔬"],
-  ["музык", "🎵"], ["информат", "💻"], ["программ", "💻"], ["технолог", "🛠️"], ["трудов", "🛠️"], ["изо", "🎨"],
-  ["классный", "👩‍🏫"], ["логопед", "🗣️"], ["библиот", "📚"], ["финанс", "💶"], ["оборона", "🪖"],
-  ["matem", "➗"], ["eesti", "🇪🇪"], ["inglise", "🇬🇧"], ["vene", "📝"], ["kunst", "🎨"], ["muusika", "🎵"],
-];
-function iconFor(name) {
-  const s = plain(name);
-  for (const [k, i] of ICONS) if (s.includes(plain(k))) return i;
-  return "📚";
-}
-
-// ================= ВЫБОР УРОКОВ =================
-function divisionOfGroup(base, classId, gname) {
-  const divs = base.groups[classId] || {};
-  for (const d of Object.keys(divs)) if (divs[d].names.includes(gname)) return d;
-  return null;
-}
-
-function buildLessons(base, cls, settings, items) {
-  const myGroups = (settings.groups && settings.groups[cls.id]) || {};
-  const hide = HIDE_SUBJECTS.map(plain);
+function buildLessons(base, cls, items) {
+  const mine = (settings.groups && settings.groups[cls.id]) || {};
+  const divs = base.groups[cls.id] || {};
+  const divOf = (g) => Object.keys(divs).find((d) => divs[d].names.includes(g)) || null;
+  const hide = (settings.hide || []).map(plain);
   const slots = {};
   for (const it of items) {
-    if (it.removed) continue;
     if (it.classids && !it.classids.includes(cls.id)) continue;
     const raw = it.name || base.subjects[it.subjectid] || "Урок";
-    if (hide.some((h) => plain(raw).includes(h))) continue;
-    const ru = subjectName(raw);
-    const isBreak = /обед|перемена|vahetund|soogi/i.test(plain(ru) + " " + plain(raw));
-    if (isBreak && !SHOW_BREAKS) continue;
-
-    // Фильтр по группам
-    const gnames = (it.groupnames || []).map((g) => (g || "").trim()).filter(Boolean);
-    if (gnames.length) {
-      const ok = gnames.some((g) => {
-        const d = divisionOfGroup(base, cls.id, g);
-        if (d === null) return true;           // неизвестная группа: показываем
-        const mine = myGroups[d];
-        return !mine || mine === g;            // группа не выбрана: показываем все
-      });
-      if (!ok) continue;
-    }
+    if (hide.some((h) => h && plain(raw).includes(h))) continue;
+    const isBreak = /vahetund|soogi/.test(plain(raw));
+    if (isBreak && !settings.showBreaks) continue;
+    const gn = (it.groupnames || []).map((g) => (g || "").trim()).filter(Boolean);
+    if (gn.length && !gn.some((g) => { const d = divOf(g); return d === null || !mine[d] || mine[d] === g; })) continue;
     if (!it.starttime || !it.endtime || !it.date) continue;
-
-    const key = it.date + " " + it.starttime;
-    const rooms = (it.classroomids || []).map((r) => base.rooms[r]).filter(Boolean);
+    const key = it.date + " " + it.starttime + (it.removed ? " x" : "");
     const s = (slots[key] = slots[key] || {
       date: it.date, startText: hmText(it.starttime), endText: hmText(it.endtime),
       start: atTime(it.date, it.starttime), end: atTime(it.date, it.endtime),
       period: base.periods[it.uniperiod] != null ? base.periods[it.uniperiod] : it.uniperiod,
-      subjects: [], rooms: [], groups: [], changed: false, isBreak,
+      subjects: [], rooms: [], changed: false, removed: !!it.removed, isBreak,
     });
-    if (atTime(it.date, it.endtime) > s.end) { s.end = atTime(it.date, it.endtime); s.endText = hmText(it.endtime); }
-    if (!s.subjects.includes(ru)) s.subjects.push(ru);
-    rooms.forEach((r) => !s.rooms.includes(r) && s.rooms.push(r));
-    gnames.map(groupName).forEach((g) => !s.groups.includes(g) && s.groups.push(g));
+    const n = subjectName(raw);
+    if (!s.subjects.includes(n)) s.subjects.push(n);
+    (it.classroomids || []).map((r) => base.rooms[r]).filter(Boolean).forEach((r) => !s.rooms.includes(r) && s.rooms.push(r));
     if (it.changed) s.changed = true;
-    s.isBreak = s.isBreak && isBreak;
   }
-  return Object.values(slots)
-    .map((s) => ({ ...s, subject: s.subjects.join(" / "), room: s.rooms.join(", "), icon: iconFor(s.subjects[0]) }))
+  return Object.values(slots).filter((s) => !s.removed)
+    .map((s) => Object.assign(s, { subject: s.subjects.join(" / "), room: s.rooms.join(", "), icon: iconFor(s.subjects[0]) }))
     .sort((a, b) => a.start - b.start);
 }
 
 function computeState(lessons, now) {
-  for (let i = 0; i < lessons.length; i++) {
-    const l = lessons[i];
+  for (const l of lessons) {
     if (l.end <= now) continue;
     const day = lessons.filter((x) => x.date === l.date);
     const idx = day.indexOf(l);
-    return { mode: l.start <= now ? "now" : "next", lesson: l, index: idx, lessons: day, rest: day.slice(idx + 1) };
+    return { now: l.start <= now, lesson: l, index: idx, day, rest: day.slice(idx + 1) };
   }
   return null;
 }
 
-function dayLabel(dateStr, now) {
-  const a = new Date(now); a.setHours(0, 0, 0, 0);
-  const b = atTime(dateStr, "00:00");
-  const diff = Math.round((b - a) / 86400e3);
-  if (diff === 0) return "Сегодня";
-  if (diff === 1) return "Завтра";
-  return DAY_FULL[b.getDay()];
-}
-
-// ================= УВЕДОМЛЕНИЯ О ЗАМЕНАХ =================
-async function notifyNewChanges(base, cls, items) {
-  if (!NOTIFY_CHANGES) return;
-  const name = "seen-" + cls.id.replace(/\W/g, "_") + ".json";
-  const seen = readJSON(name, null);
-  const now = new Date();
-  const horizon = [ymd(now), ymd(addDays(now, 1)), ymd(addDays(now, 2))];
-  const changes = items.filter((it) => (it.changed || it.removed) && it.date >= ymd(now));
-  const keyOf = (it) => [it.date, it.uniperiod, it.subjectid, (it.groupnames || []).join("+"), it.removed ? "x" : "c", (it.classroomids || []).join("+")].join("|");
-  const keys = changes.map(keyOf);
-  writeJSON(name, keys);
-  if (!seen) return; // первый запуск: просто запоминаем
-  const fresh = changes.filter((it) => !seen.includes(keyOf(it)) && horizon.includes(it.date));
-  if (!fresh.length) return;
-  const lines = fresh.slice(0, 6).map((it) => {
-    const subj = subjectName(base.subjects[it.subjectid] || it.name || "Урок");
-    const d = dayLabel(it.date, now);
-    const room = (it.classroomids || []).map((r) => base.rooms[r]).filter(Boolean).join(", ");
-    return it.removed
-      ? `❌ ${d}, ${hmText(it.starttime)}: ${subj} отменён`
-      : `🔄 ${d}, ${hmText(it.starttime)}: ${subj}${room ? " · каб. " + room : ""}`;
-  });
-  const n = new Notification();
-  n.title = `Замены в расписании · ${cls.name}`;
-  n.body = lines.join("\n");
-  n.threadIdentifier = "uroki-changes";
-  await n.schedule();
-}
-
-// ================= ФОН И СТЕКЛО =================
-function widgetSizes() {
-  const h = Device.screenSize().height;
-  const T = {
-    956: [170, 364, 170, 364, 382], 932: [170, 364, 170, 364, 382], 926: [170, 364, 170, 364, 382],
-    896: [169, 360, 169, 360, 379], 874: [162, 344, 162, 344, 359], 852: [158, 338, 158, 338, 354],
-    844: [158, 338, 158, 338, 354], 812: [155, 329, 155, 329, 345], 736: [159, 348, 157, 348, 357],
-    667: [148, 321, 148, 321, 324], 568: [141, 292, 141, 292, 311],
-  };
-  const s = T[h] || T[844];
-  return { small: [s[0], s[0]], medium: [s[1], s[2]], large: [s[3], s[4]] };
-}
-
-// Фон без картинки: градиент + стекло (рисуется прямо в виджете, без WebView)
-function fallbackBackground(family) {
-  const [w, h] = widgetSizes()[family] || widgetSizes().medium;
+// Рисованная иконка (пути только M/L/C/Z, как в приложении)
+function iconImage(id, color, px) {
+  const d = ICONS.icons[id] || ICONS.icons.book;
   const ctx = new DrawContext();
-  ctx.size = new Size(w, h);
-  ctx.opaque = true;
+  ctx.size = new Size(px, px);
+  ctx.opaque = false;
   ctx.respectScreenScale = true;
-  const c1 = new Color(FALLBACK_BG[0]), c2 = new Color(FALLBACK_BG[1]);
-  const steps = 60;
-  for (let i = 0; i < steps; i++) {
-    const t = i / (steps - 1);
-    const mix = (a, b) => Math.round((a + (b - a) * t) * 255);
-    const col = new Color("#" + [mix(c1.red, c2.red), mix(c1.green, c2.green), mix(c1.blue, c2.blue)].map((v) => v.toString(16).padStart(2, "0")).join(""));
-    ctx.setFillColor(col);
-    ctx.fillRect(new Rect(0, (h * i) / steps, w, h / steps + 1));
-  }
-  const r = new Rect(GLASS.inset, GLASS.inset, w - 2 * GLASS.inset, h - 2 * GLASS.inset);
+  const k = px / 24;
   const path = new Path();
-  path.addRoundedRect(r, GLASS.radius, GLASS.radius);
+  const t = d.replace(/([MLCZ])/g, " $1 ").trim().split(/\s+/);
+  let i = 0, cmd = "";
+  const num = () => Number(t[i++]) * k;
+  while (i < t.length) {
+    if ("MLCZ".includes(t[i])) { cmd = t[i++]; if (cmd === "Z") path.closeSubpath(); continue; }
+    if (cmd === "M") { path.move(new Point(num(), num())); cmd = "L"; }
+    else if (cmd === "L") path.addLine(new Point(num(), num()));
+    else if (cmd === "C") { const c1 = new Point(num(), num()), c2 = new Point(num(), num()), p = new Point(num(), num()); path.addCurve(p, c1, c2); }
+    else i++;
+  }
   ctx.addPath(path);
-  ctx.setFillColor(new Color("#FFFFFF", 0.14));
-  ctx.fillPath();
-  ctx.addPath(path);
-  ctx.setStrokeColor(new Color("#FFFFFF", 0.3));
-  ctx.setLineWidth(1);
+  ctx.setStrokeColor(color);
+  ctx.setLineWidth(1.9 * k);
   ctx.strokePath();
   return ctx.getImage();
 }
 
-// Картинка из Фото → размытое стекло для каждого размера виджета (делается один раз, в приложении)
-async function pickBackground() {
-  const img = await Photos.fromLibrary();
-  const b64 = Data.fromJPEG(img).toBase64String();
-  const sizes = widgetSizes();
-  const wv = new WebView();
-  await wv.loadHTML("<html><body></body></html>");
-  const js = `
-  const SIZES = ${JSON.stringify(sizes)};
-  const G = ${JSON.stringify(GLASS)};
-  function rr(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
-  function blurred(src, rad) {
-    const W = src.width, H = src.height;
-    const out = document.createElement('canvas'); out.width = W; out.height = H;
-    const o = out.getContext('2d');
-    if ('filter' in o) {
-      o.filter = 'blur(' + rad + 'px)';
-      o.drawImage(src, -rad * 2, -rad * 2, W + rad * 4, H + rad * 4);
-      o.filter = 'none';
-      return out;
-    }
-    // запасной вариант для старых iOS: уменьшить и растянуть обратно
-    let cur = src, w = W, h = H;
-    const target = Math.max(8, Math.round(W / (rad * 0.9)));
-    while (w / 2 > target) {
-      const c = document.createElement('canvas'); w = Math.round(w / 2); h = Math.round(h / 2);
-      c.width = w; c.height = h; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
-      x.drawImage(cur, 0, 0, w, h); cur = c;
-    }
-    o.imageSmoothingEnabled = true; o.imageSmoothingQuality = 'high';
-    o.drawImage(cur, 0, 0, W, H);
-    return out;
-  }
-  function compose(img, wPt, hPt) {
-    const s = 3, W = Math.round(wPt * s), H = Math.round(hPt * s);
-    const c = document.createElement('canvas'); c.width = W; c.height = H;
-    const x = c.getContext('2d');
-    const k = Math.max(W / img.width, H / img.height);
-    const dw = img.width * k, dh = img.height * k;
-    x.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
-    x.fillStyle = 'rgba(0,0,0,' + G.dimPhoto + ')'; x.fillRect(0, 0, W, H);
-    const b = blurred(c, G.blur * s);
-    const i = G.inset * s, r = G.radius * s;
-    x.save(); rr(x, i, i, W - 2 * i, H - 2 * i, r); x.clip();
-    x.drawImage(b, 0, 0);
-    x.fillStyle = G.tint; x.fillRect(0, 0, W, H);
-    const g = x.createLinearGradient(0, 0, W, H);
-    g.addColorStop(0, G.sheen); g.addColorStop(1, 'rgba(255,255,255,0)');
-    x.fillStyle = g; x.fillRect(0, 0, W, H);
-    x.restore();
-    rr(x, i + s / 2, i + s / 2, W - 2 * i - s, H - 2 * i - s, r); x.lineWidth = s; x.strokeStyle = G.border; x.stroke();
-    return c.toDataURL('image/jpeg', 0.9).split(',')[1];
-  }
-  const img = new Image();
-  img.onload = () => {
-    try {
-      const out = {};
-      for (const k of Object.keys(SIZES)) out[k] = compose(img, SIZES[k][0], SIZES[k][1]);
-      completion(JSON.stringify(out));
-    } catch (e) { completion('ERR:' + e); }
-  };
-  img.onerror = () => completion('ERR:load');
-  img.src = 'data:image/jpeg;base64,${b64}';
-  `;
-  const res = await wv.evaluateJavaScript(js, true);
-  if (typeof res !== "string" || res.startsWith("ERR")) throw new Error("Не получилось обработать картинку: " + res);
-  const out = JSON.parse(res);
-  for (const k of Object.keys(out)) fm.writeImage(P("bg-" + k + ".jpg"), Image.fromData(Data.fromBase64String(out[k])));
+// ================= ФОН =================
+function widgetSize(family) {
+  const h = Device.screenSize().height;
+  const big = h >= 896;
+  if (family === "small") return big ? [170, 170] : [158, 158];
+  if (family === "large") return big ? [364, 382] : [338, 354];
+  return big ? [364, 170] : [338, 158];
+}
+function backgroundImage(family) {
+  const photo = fm.fileExists(P("photo.jpg")) ? fm.readImage(P("photo.jpg")) : null;
+  if (!photo) return null;
+  const [w, h] = widgetSize(family);
+  const ctx = new DrawContext();
+  ctx.size = new Size(w, h);
+  ctx.respectScreenScale = true;
+  const k = Math.max(w / photo.size.width, h / photo.size.height);
+  const dw = photo.size.width * k, dh = photo.size.height * k;
+  ctx.drawImageInRect(photo, new Rect((w - dw) / 2, (h - dh) / 2, dw, dh));
+  ctx.setFillColor(new Color("#000000", 0.45));
+  ctx.fillRect(new Rect(0, 0, w, h));
+  return ctx.getImage();
 }
 
-function removeBackground() {
-  for (const k of ["small", "medium", "large"]) if (fm.fileExists(P("bg-" + k + ".jpg"))) fm.remove(P("bg-" + k + ".jpg"));
-}
-
-function backgroundFor(family) {
-  const p = P("bg-" + family + ".jpg");
-  if (fm.fileExists(p)) return fm.readImage(p);
-  return fallbackBackground(family);
-}
-
-// ================= ОТРИСОВКА =================
-function addText(stack, str, size, color, weight = "bold", lines = 1) {
-  const t = stack.addText(str);
-  t.font = weight === "heavy" ? Font.heavyRoundedSystemFont(size)
-    : weight === "bold" ? Font.boldRoundedSystemFont(size)
-    : weight === "semibold" ? Font.semiboldRoundedSystemFont(size)
-    : Font.mediumRoundedSystemFont(size);
+// ================= ВИДЖЕТ =================
+function txt(stack, s, size, color, weight = "bold", lines = 1) {
+  const t = stack.addText(String(s));
+  t.font = weight === "heavy" ? Font.heavyRoundedSystemFont(size) : weight === "semibold" ? Font.semiboldRoundedSystemFont(size) : weight === "medium" ? Font.mediumRoundedSystemFont(size) : Font.boldRoundedSystemFont(size);
   t.textColor = color;
   t.lineLimit = lines;
   t.minimumScaleFactor = 0.55;
-  t.shadowColor = C.shadow;
-  t.shadowRadius = 2;
-  t.shadowOffset = new Point(0, 1);
   return t;
 }
-
-function header(stack, state, now) {
-  const l = state.lesson;
-  let label;
-  if (state.mode === "now") label = `СЕЙЧАС · ЕЩЁ ${Math.max(0, Math.ceil((l.end - now) / 60e3))} МИН`;
-  else label = l.isBreak ? "ДАЛЬШЕ ПО РАСПИСАНИЮ" : "СЛЕДУЮЩИЙ УРОК";
-  addText(stack, label, 10, C.dim, "bold");
-}
-
-function chip(stack, text, color) {
+function chip(stack, s, bg, fg) {
   const c = stack.addStack();
-  c.backgroundColor = color;
-  c.cornerRadius = 7;
-  c.setPadding(2, 7, 2, 7);
-  addText(c, text, 9, C.text, "semibold");
-  return c;
+  c.backgroundColor = bg; c.cornerRadius = 7; c.setPadding(2, 7, 2, 7);
+  txt(c, s, 9, fg, "bold");
+}
+function tile(stack, st, T, size) {
+  const t = stack.addStack();
+  t.size = new Size(size, size);
+  t.cornerRadius = size * 0.32;
+  t.backgroundColor = st.now ? T.accent : T.brown;
+  t.centerAlignContent();
+  const img = t.addImage(iconImage(st.lesson.icon, st.now ? T.onAccent : T.onBrown, Math.round(size * 0.56)));
+  img.imageSize = new Size(size * 0.56, size * 0.56);
 }
 
-function mainLesson(stack, state, compact) {
-  const l = state.lesson;
-  const row = stack.addStack();
+function mainBlock(w, st, T, big, now) {
+  const l = st.lesson;
+  txt(w, st.now ? `СЕЙЧАС · ДО ${l.endText}` : l.isBreak ? "ДАЛЬШЕ" : "СЛЕДУЮЩИЙ УРОК", 9, T.muted, "heavy");
+  w.addSpacer(6);
+  const row = w.addStack();
   row.centerAlignContent();
-  const icon = row.addStack();
-  const size = compact ? 38 : 46;
-  icon.size = new Size(size, size);
-  icon.cornerRadius = compact ? 10 : 12;
-  icon.backgroundColor = C.iconBg;
-  icon.centerAlignContent();
-  icon.addSpacer();
-  addText(icon, l.icon, compact ? 20 : 24, C.text);
-  icon.addSpacer();
-
-  row.addSpacer(10);
+  tile(row, st, T, big ? 44 : 38);
+  row.addSpacer(8);
   const col = row.addStack();
   col.layoutVertically();
-  addText(col, l.subject, compact ? 13 : 15, C.text, "bold", 2);
+  txt(col, l.subject, big ? 16 : 14, T.text, "heavy", 2);
   col.addSpacer(3);
   const chips = col.addStack();
-  if (l.room) { chip(chips, `каб. ${l.room}`, C.chip); chips.addSpacer(4); }
-  if (l.changed) chip(chips, "замена", C.chipChanged);
+  if (l.room) { chip(chips, `каб. ${l.room}`, T.card2, T.text); chips.addSpacer(4); }
+  if (l.changed) chip(chips, "замена", T.accent, T.onAccent);
+  w.addSpacer();
+  txt(w, `${l.startText} – ${l.endText}`, big ? 30 : 24, T.text, "heavy");
+  const per = l.isBreak ? "" : ` · ${l.period}-й урок`;
+  txt(w, st.now ? `до ${l.endText}${per}` : `${dayLabel(l.date, now)}${per}`, 10, T.muted, "semibold");
 }
 
-function timeBlock(stack, state, now, compact) {
-  const l = state.lesson;
-  addText(stack, `${l.startText} – ${l.endText}`, compact ? 22 : (state.big ? 30 : 26), C.text, "heavy");
-  const n = l.isBreak ? "" : ` · ${l.period}-й урок`;
-  const sub = state.mode === "now" ? `до ${l.endText}${n}` : `${dayLabel(l.date, now)}${n}`;
-  addText(stack, sub, 11, C.dim, "semibold");
-}
-
-function dots(stack, state) {
-  const row = stack.addStack();
-  row.centerAlignContent();
-  state.lessons.forEach((_, i) => {
-    const d = row.addStack();
-    d.size = new Size(i === state.index ? 14 : 6, 6);
-    d.cornerRadius = 3;
-    d.backgroundColor = i <= state.index ? C.text : C.dotOff;
-    row.addSpacer(4);
+function nextPanel(stack, st, T, count) {
+  const p = stack.addStack();
+  p.layoutVertically();
+  p.backgroundColor = T.card2;
+  p.cornerRadius = 16;
+  p.setPadding(10, 10, 10, 10);
+  txt(p, "ДАЛЬШЕ", 9, T.muted, "heavy");
+  p.addSpacer(6);
+  if (!st.rest.length) txt(p, "Это последний урок", 11, T.text, "bold", 2);
+  st.rest.slice(0, count).forEach((n, i) => {
+    const r = p.addStack();
+    r.topAlignContent();
+    const im = r.addImage(iconImage(n.icon, T.accent, 14));
+    im.imageSize = new Size(14, 14);
+    r.addSpacer(6);
+    const c = r.addStack();
+    c.layoutVertically();
+    txt(c, n.subject + (n.changed ? " · замена" : ""), 11, T.text, "heavy");
+    txt(c, n.startText + (n.room ? ` · ${n.room}` : ""), 9, T.muted, "semibold");
+    if (i < count - 1) p.addSpacer(6);
   });
+  p.addSpacer();
+  return p;
 }
 
-function nextPanel(stack, state, maxItems) {
-  const panel = stack.addStack();
-  panel.layoutVertically();
-  panel.backgroundColor = C.panel;
-  panel.cornerRadius = 14;
-  panel.setPadding(9, 10, 9, 10);
-  addText(panel, "ДАЛЬШЕ", 10, C.dim, "bold");
-  panel.addSpacer(5);
-  const items = state.rest.slice(0, maxItems);
-  if (!items.length) addText(panel, "Это последний урок 🎉", 11, C.text, "semibold", 2);
-  items.forEach((l, i) => {
-    const r = panel.addStack();
-    r.centerAlignContent();
-    addText(r, l.icon + " ", 12, C.text);
-    addText(r, l.subject, 12, C.text, "bold");
-    if (l.changed) addText(r, " 🔄", 10, C.text);
-    addText(panel, l.room ? `${l.startText} · каб. ${l.room}` : l.startText, 10, C.dim, "semibold");
-    if (i < items.length - 1) panel.addSpacer(5);
-  });
-  panel.addSpacer();
-}
-
-const INNER = GLASS.inset + 11;
-
-function messageWidget(family, title, sub) {
+function messageWidget(T, family, title, sub) {
   const w = new ListWidget();
-  w.backgroundImage = backgroundFor(family);
-  w.setPadding(INNER, INNER + 2, INNER, INNER + 2);
-  addText(w, title, 15, C.text, "bold", 3);
-  if (sub) { w.addSpacer(4); addText(w, sub, 11, C.dim, "medium", 4); }
+  w.backgroundColor = T.card;
+  const bg = backgroundImage(family); if (bg) w.backgroundImage = bg;
+  w.setPadding(16, 16, 16, 16);
+  txt(w, title, 15, T.text, "heavy", 3);
+  if (sub) { w.addSpacer(4); txt(w, sub, 11, T.muted, "medium", 4); }
   w.addSpacer();
   return w;
 }
 
-function buildWidget(state, cls, family, now, info) {
+function buildWidget(st, T, family, now) {
   const w = new ListWidget();
-  w.backgroundImage = backgroundFor(family);
-  w.setPadding(INNER, INNER + 2, INNER, INNER + 2);
-  w.url = `${SCHOOL}/timetable/`;
-
+  w.backgroundColor = T.card;
+  const bg = backgroundImage(family); if (bg) w.backgroundImage = bg;
+  w.url = `https://${settings.school}/timetable/`;
   if (family === "small") {
-    header(w, state, now);
-    w.addSpacer(6);
-    mainLesson(w, state, true);
-    w.addSpacer();
-    timeBlock(w, state, now, true);
-    w.addSpacer(5);
-    dots(w, state);
+    w.setPadding(14, 14, 14, 14);
+    mainBlock(w, st, T, false, now);
   } else if (family === "large") {
-    state.big = true;
-    const top = w.addStack();
-    header(top, state, now);
-    top.addSpacer();
-    addText(top, cls.name, 10, C.dim, "bold");
-    w.addSpacer(10);
-    mainLesson(w, state, false);
+    w.setPadding(16, 16, 16, 16);
+    const top = w.addStack(); top.layoutVertically(); top.size = new Size(0, 150);
+    mainBlock(top, st, T, true, now);
     w.addSpacer(12);
-    timeBlock(w, state, now, false);
-    w.addSpacer(10);
-    dots(w, state);
-    w.addSpacer(12);
-    nextPanel(w, state, 6);
-    w.addSpacer(4);
-    addText(w, info, 8, C.dim, "medium");
+    nextPanel(w, st, T, 6);
   } else {
+    w.setPadding(16, 16, 16, 16);
     const row = w.addStack();
-    const left = row.addStack();
-    left.layoutVertically();
-    header(left, state, now);
-    left.addSpacer(6);
-    mainLesson(left, state, false);
-    left.addSpacer();
-    timeBlock(left, state, now, false);
-    left.addSpacer(5);
-    dots(left, state);
-    row.addSpacer(10);
-    const right = row.addStack();
+    const left = row.addStack(); left.layoutVertically();
+    mainBlock(left, st, T, false, now);
+    row.addSpacer(12);
+    const right = nextPanel(row, st, T, 3);
     right.size = new Size(128, 0);
-    nextPanel(right, state, 3);
   }
-
-  // Обновиться к смене урока, но не реже чем раз в CHECK_EVERY_MIN минут
-  const change = state.mode === "now" ? state.lesson.end : state.lesson.start;
+  const change = st.now ? st.lesson.end : st.lesson.start;
   const max = new Date(now.getTime() + CHECK_EVERY_MIN * 60e3);
   w.refreshAfterDate = change < max ? change : max;
   return w;
 }
 
-// ================= НАСТРОЙКА В ПРИЛОЖЕНИИ =================
-async function pickClass(base, settings) {
-  const names = base.classes.map((c) => c.name);
-  const a = new Alert();
-  a.title = "Выбери класс";
-  a.message = settings.className ? `Сейчас: ${settings.className}` : "Выбор запомнится";
-  names.forEach((n) => a.addAction(n === settings.className ? `✓ ${n}` : n));
-  a.addCancelAction("Отмена");
-  const i = await a.presentSheet();
-  if (i < 0) return false;
-  settings.classId = base.classes[i].id;
-  settings.className = base.classes[i].name;
-  writeJSON("settings.json", settings);
-  return true;
-}
-
-async function pickGroups(base, settings, cls) {
-  const divs = base.groups[cls.id] || {};
-  settings.groups = settings.groups || {};
-  const mine = (settings.groups[cls.id] = settings.groups[cls.id] || {});
-  for (const d of Object.keys(divs)) {
-    const div = divs[d];
-    if (div.names.length < 2) continue;
-    const a = new Alert();
-    a.title = "Твоя группа";
-    a.message = `Деление по группам на уроках: ${div.subjects.map(subjectName).filter((v, i, s) => s.indexOf(v) === i).join(", ")}`;
-    div.names.forEach((n) => a.addAction((mine[d] === n ? "✓ " : "") + groupName(n)));
-    a.addAction((mine[d] ? "" : "✓ ") + "Показывать все группы");
-    a.addCancelAction("Пропустить");
-    const i = await a.presentSheet();
-    if (i < 0) continue;
-    if (i < div.names.length) mine[d] = div.names[i];
-    else delete mine[d];
-  }
-  writeJSON("settings.json", settings);
-}
-
-async function showWeek(lessons, cls) {
-  const t = new UITable();
-  t.showSeparators = true;
-  let last = "";
-  for (const l of lessons) {
-    if (l.date !== last) {
-      last = l.date;
-      const h = new UITableRow();
-      h.isHeader = true;
-      const d = atTime(l.date, "00:00");
-      h.addText(`${DAY_FULL[d.getDay()]}, ${d.getDate()}.${pad(d.getMonth() + 1)} · ${cls.name}`);
-      t.addRow(h);
-    }
-    const r = new UITableRow();
-    r.height = 54;
-    r.addText(`${l.icon} ${l.subject}${l.changed ? "  🔄 замена" : ""}`, `${l.startText}–${l.endText}${l.room ? " · каб. " + l.room : ""}${l.groups.length ? " · " + l.groups.join(", ") : ""}`);
-    t.addRow(r);
-  }
-  await t.present();
+// ================= УВЕДОМЛЕНИЯ О ЗАМЕНАХ =================
+async function notifyChanges(base, cls, items) {
+  if (!NOTIFY_CHANGES) return;
+  const name = `seen_${KEY()}_${cls.id.replace(/\W/g, "_")}.json`;
+  const seen = readJSON(name, null);
+  const now = new Date();
+  const horizon = [ymd(now), ymd(addDays(now, 1)), ymd(addDays(now, 2))];
+  const ch = items.filter((it) => (it.changed || it.removed) && it.date >= ymd(now));
+  const key = (it) => [it.date, it.uniperiod, it.subjectid, (it.groupnames || []).join("+"), it.removed ? "x" : "c", (it.classroomids || []).join("+")].join("|");
+  writeJSON(name, ch.map(key));
+  if (!seen) return;
+  const fresh = ch.filter((it) => !seen.includes(key(it)) && horizon.includes(it.date));
+  if (!fresh.length) return;
+  const n = new Notification();
+  n.title = `Замены в расписании · ${cls.name}`;
+  n.body = fresh.slice(0, 6).map((it) => `${dayLabel(it.date, now)}, ${hmText(it.starttime)}: ${subjectName(base.subjects[it.subjectid] || it.name || "Урок")}${it.removed ? " — отменён" : " — замена"}`).join("\n");
+  n.threadIdentifier = "uroki-changes";
+  await n.schedule();
 }
 
 // ================= ЗАПУСК =================
-const now = new Date();
-const settings = readJSON("settings.json", {});
-let base;
-try {
-  base = await loadBase(false);
-} catch (e) {
-  base = null;
-}
-
-function resolveClass() {
-  if (!base) return null;
-  const want = (args.widgetParameter || "").trim().toLowerCase().replace(/\s+/g, "");
-  if (want) {
-    const c = base.classes.find((x) => x.name.toLowerCase().replace(/\s+/g, "") === want);
-    if (c) return c;
-  }
-  return base.classes.find((x) => x.id === settings.classId) || null;
-}
-
 async function render(family, force) {
-  if (!base) return messageWidget(family, "Нет связи с EduPage", "Проверь интернет. Виджет попробует снова.");
-  const cls = resolveClass();
-  if (!cls) return messageWidget(family, "Выбери класс", "Открой скрипт в Scriptable и нажми «Выбрать класс»");
+  const T = theme();
+  let base;
+  try { base = await loadBase(false); } catch (e) { return messageWidget(T, family, "Нет связи с EduPage", "Проверь интернет. Виджет попробует снова."); }
+  const want = (args.widgetParameter || "").trim().toLowerCase().replace(/\s+/g, "");
+  const cls = (want && base.classes.find((c) => c.name.toLowerCase().replace(/\s+/g, "") === want)) || base.classes.find((c) => c.id === settings.classId);
+  if (!cls) return messageWidget(T, family, "Выбери класс", "Открой скрипт в Scriptable → «Класс и группы»");
   let cur;
-  try {
-    cur = await loadCurrent(base, cls, force);
-  } catch (e) {
-    return messageWidget(family, "Нет связи с EduPage", "Расписание ещё не загружалось. Проверь интернет.");
+  try { cur = await loadCurrent(cls, force); } catch (e) { return messageWidget(T, family, "Нет связи с EduPage", "Расписание ещё не загружалось."); }
+  if (!cur.offline) { try { await notifyChanges(base, cls, cur.items); } catch (e) {} }
+  const now = new Date();
+  const st = computeState(buildLessons(base, cls, cur.items), now);
+  if (!st) return messageWidget(T, family, "Уроков пока нет", `${cls.name} · на ближайшие две недели пусто`);
+  return buildWidget(st, T, family, now);
+}
+
+async function pick(title, message, options) {
+  const a = new Alert();
+  a.title = title;
+  if (message) a.message = message;
+  options.forEach((o) => a.addAction(o));
+  a.addCancelAction("Отмена");
+  return a.presentSheet();
+}
+
+async function menu() {
+  while (true) {
+    const i = await pick("Уроки", `Школа: ${settings.school}${settings.className ? "\nКласс: " + settings.className : ""}`, [
+      "Класс и группы", "Школа (ссылка EduPage)", "Тема", "Фото фона", "Убрать фото",
+      "Предпросмотр: средний", "Предпросмотр: маленький", "Предпросмотр: большой", "Обновить сейчас",
+    ]);
+    if (i < 0) return;
+    try {
+      if (i === 0) {
+        const base = await loadBase(false);
+        const j = await pick("Класс", "", base.classes.map((c) => (c.id === settings.classId ? "✓ " : "") + c.name));
+        if (j < 0) continue;
+        settings.classId = base.classes[j].id;
+        settings.className = base.classes[j].name;
+        const divs = base.groups[settings.classId] || {};
+        settings.groups[settings.classId] = settings.groups[settings.classId] || {};
+        for (const d of Object.keys(divs)) {
+          if (divs[d].names.length < 2) continue;
+          const subj = [...new Set(divs[d].subjects.map(subjectName))].slice(0, 3).join(", ");
+          const g = await pick("Твоя группа", subj, [...divs[d].names, "Все группы"]);
+          if (g >= 0 && g < divs[d].names.length) settings.groups[settings.classId][d] = divs[d].names[g];
+          else if (g >= 0) delete settings.groups[settings.classId][d];
+        }
+        saveSettings();
+      } else if (i === 1) {
+        const a = new Alert();
+        a.title = "Ссылка на расписание";
+        a.message = "Любая ссылка EduPage, например https://mustamae-techno.edupage.org/timetable/";
+        a.addTextField("https://…edupage.org/timetable/", "");
+        a.addAction("Открыть");
+        a.addCancelAction("Отмена");
+        if ((await a.presentAlert()) < 0) continue;
+        const p = parseEduLink(a.textFieldValue(0));
+        if (!p) { const e = new Alert(); e.title = "Это не ссылка на EduPage"; e.addAction("OK"); await e.present(); continue; }
+        settings.school = p.host;
+        settings.classId = p.classId || null;
+        settings.className = "";
+        saveSettings();
+        await loadBase(true);
+      } else if (i === 2) {
+        const j = await pick("Тема", "", PRESETS.map((p) => (p.id === settings.theme ? "✓ " : "") + p.name));
+        if (j >= 0) { settings.theme = PRESETS[j].id; delete settings.customTheme; saveSettings(); }
+      } else if (i === 3) {
+        const img = await Photos.fromLibrary();
+        fm.writeImage(P("photo.jpg"), img);
+      } else if (i === 4) {
+        if (fm.fileExists(P("photo.jpg"))) fm.remove(P("photo.jpg"));
+      } else if (i >= 5 && i <= 7) {
+        const fam = ["medium", "small", "large"][i - 5];
+        const w = await render(fam, false);
+        if (fam === "small") await w.presentSmall(); else if (fam === "large") await w.presentLarge(); else await w.presentMedium();
+        return;
+      } else if (i === 8) {
+        await loadBase(true);
+        const base = await loadBase(false);
+        const cls = base.classes.find((c) => c.id === settings.classId);
+        if (cls) await loadCurrent(cls, true);
+      }
+    } catch (e) {
+      const a = new Alert(); a.title = "Ошибка"; a.message = String(e); a.addAction("OK"); await a.present();
+    }
   }
-  try { await notifyNewChanges(base, cls, cur.data.items); } catch (e) {}
-  const lessons = buildLessons(base, cls, settings, cur.data.items);
-  const st = computeState(lessons, now);
-  const upd = new Date(cur.data.fetched);
-  const info = `${cls.name} · обновлено ${upd.getHours()}:${pad(upd.getMinutes())}${cur.offline ? " · нет сети" : ""}`;
-  if (!st) {
-    const w = messageWidget(family, "Уроков пока нет 🎉", `${cls.name} · на ближайшие две недели в расписании пусто`);
-    w.refreshAfterDate = new Date(now.getTime() + CHECK_EVERY_MIN * 60e3);
-    return w;
-  }
-  return buildWidget(st, cls, family, now, info);
 }
 
 if (config.runsInApp) {
-  if (!base) {
-    const a = new Alert();
-    a.title = "Нет связи с EduPage";
-    a.message = "Не получилось загрузить расписание. Проверь интернет и попробуй ещё раз.";
-    a.addAction("OK");
-    await a.present();
-  } else {
-    let loop = true;
-    while (loop) {
-      const cls = resolveClass();
-      const menu = new Alert();
-      menu.title = "Уроки · mreal";
-      menu.message = cls ? `Класс: ${cls.name}` : "Класс ещё не выбран";
-      const actions = [
-        ["Выбрать класс", async () => { if (await pickClass(base, settings)) await pickGroups(base, settings, resolveClass()); }],
-        ["Выбрать группы", async () => cls && pickGroups(base, settings, cls)],
-        ["Выбрать картинку для фона", async () => { await pickBackground(); }],
-        ["Убрать картинку (обычный фон)", async () => removeBackground()],
-        ["Предпросмотр: средний", async () => (await render("medium", false)).presentMedium()],
-        ["Предпросмотр: маленький", async () => (await render("small", false)).presentSmall()],
-        ["Предпросмотр: большой", async () => (await render("large", false)).presentLarge()],
-        ["Расписание на 2 недели (с заменами)", async () => {
-          if (!cls) return;
-          const cur = await loadCurrent(base, cls, false);
-          await showWeek(buildLessons(base, cls, settings, cur.data.items).filter((l) => l.end > now), cls);
-        }],
-        ["Обновить сейчас", async () => { base = await loadBase(true); const c = resolveClass(); if (c) await loadCurrent(base, c, true); }],
-      ];
-      actions.forEach(([t]) => menu.addAction(t));
-      menu.addCancelAction("Готово");
-      const i = await menu.presentSheet();
-      if (i < 0) { loop = false; break; }
-      try {
-        await actions[i][1]();
-      } catch (e) {
-        const a = new Alert();
-        a.title = "Ошибка";
-        a.message = String(e);
-        a.addAction("OK");
-        await a.present();
-      }
-      if (i >= 4 && i <= 6) loop = false;
-    }
-  }
-  Script.complete();
+  await menu();
 } else {
-  const w = await render(config.widgetFamily || "medium", false);
-  Script.setWidget(w);
-  Script.complete();
+  Script.setWidget(await render(config.widgetFamily || "medium", false));
 }
+Script.complete();

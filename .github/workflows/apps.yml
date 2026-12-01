@@ -87,7 +87,7 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Скрипт Scriptable
-        run: cp scriptable/Uroki.js dist/Uroki-Scriptable.js
+        run: node scripts/build-scriptable.mjs && cp scriptable/Uroki.js dist/Uroki-Scriptable.js
       - uses: softprops/action-gh-release@v2
         with:
           name: Уроки ${{ github.ref_name }}

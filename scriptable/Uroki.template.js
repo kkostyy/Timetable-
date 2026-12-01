@@ -1,0 +1,485 @@
+// Виджет «Уроки» для Scriptable (iPhone). Расписание EduPage с заменами.
+// Размеры: маленький, средний, большой.  Сайт: https://kkostyy.github.io/Timetable-/
+//
+// КАК ПОЛЬЗОВАТЬСЯ
+// 1. Скопируй весь этот текст в новый скрипт Scriptable и нажми ▶.
+// 2. «Школа» — вставь любую ссылку на расписание EduPage (по умолчанию mreal).
+// 3. «Класс и группы», «Тема», «Фото фона» — по желанию.
+// 4. Экран Домой → зажать → «+» → Scriptable → выбрать этот скрипт.
+//    В поле «Parameter» можно написать класс (например 7a) — тогда этот виджет всегда его.
+//
+// Этот файл собирается из scriptable/Uroki.template.js (иконки и словарь — из web/).
+
+const CHECK_EVERY_MIN = 30;
+const NOTIFY_CHANGES = true;
+
+// ================= ИКОНКИ И СЛОВАРЬ (подставляются при сборке) =================
+const ICONS = /*ICONS*/null;
+const DICT = /*DICT*/null;
+
+// ================= ТЕМЫ (как в приложении) =================
+const PRESETS = [
+  { id: "coffee", name: "Кофе", bg: "#14100C", card: "#221B15", brown: "#8A6A48", accent: "#FDE58A", text: "#FFFFFF" },
+  { id: "night", name: "Ночь", bg: "#0B0B10", card: "#17171F", brown: "#4B4A7A", accent: "#B4A8FF", text: "#FFFFFF" },
+  { id: "ocean", name: "Океан", bg: "#07131F", card: "#0F2233", brown: "#2F6A8F", accent: "#7FE0FF", text: "#FFFFFF" },
+  { id: "mint", name: "Мята", bg: "#09140F", card: "#13241E", brown: "#2E7A68", accent: "#B8F5A0", text: "#FFFFFF" },
+  { id: "sunset", name: "Закат", bg: "#170C12", card: "#26141F", brown: "#8E3F5C", accent: "#FFC27A", text: "#FFFFFF" },
+  { id: "sakura", name: "Сакура", bg: "#1A0F14", card: "#2A1820", brown: "#A0577A", accent: "#FFC8DA", text: "#FFFFFF" },
+  { id: "lavender", name: "Лаванда", bg: "#110F1B", card: "#1E1930", brown: "#6B5AB8", accent: "#FFE680", text: "#FFFFFF" },
+  { id: "forest", name: "Лес", bg: "#0C110B", card: "#182016", brown: "#5A7347", accent: "#DDF59A", text: "#FFFFFF" },
+  { id: "paper", name: "Бумага", bg: "#EFE7DA", card: "#FFFFFF", brown: "#B08A5E", accent: "#2B2118", text: "#1F1710" },
+  { id: "mono", name: "Графит", bg: "#0D0D0E", card: "#1C1C1E", brown: "#4A4A50", accent: "#FFFFFF", text: "#FFFFFF" },
+];
+
+// ================= ФАЙЛЫ =================
+const fm = FileManager.local();
+const DIR = fm.joinPath(fm.documentsDirectory(), "uroki");
+if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
+const P = (n) => fm.joinPath(DIR, n);
+const readJSON = (n, fb) => { try { if (fm.fileExists(P(n))) return JSON.parse(fm.readString(P(n))); } catch (e) {} return fb; };
+const writeJSON = (n, o) => fm.writeString(P(n), JSON.stringify(o));
+
+const settings = Object.assign({ school: "mreal.edupage.org", lang: "ru", showBreaks: true, hide: ["uussisserändaja"], theme: "coffee", groups: {} }, readJSON("settings.json", {}));
+const saveSettings = () => writeJSON("settings.json", settings);
+const KEY = () => settings.school.replace(".edupage.org", "").replace(/\W/g, "_");
+
+// ================= ЦВЕТА =================
+function hexToRgb(h) { const n = parseInt(String(h).replace("#", ""), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function mix(a, b, t) { const x = hexToRgb(a), y = hexToRgb(b); return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join(""); }
+function lum(h) { const [r, g, b] = hexToRgb(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }
+function theme() {
+  const t = Object.assign({}, PRESETS.find((p) => p.id === settings.theme) || PRESETS[0], settings.customTheme || {});
+  const light = lum(t.bg) > 0.4;
+  return {
+    bg: new Color(t.bg), card: new Color(t.card), card2: new Color(mix(t.card, t.text, light ? 0.05 : 0.07)),
+    brown: new Color(t.brown), accent: new Color(t.accent), text: new Color(t.text),
+    muted: new Color(mix(t.text, t.card, 0.42)),
+    onAccent: new Color(lum(t.accent) > 0.42 ? "#1A140E" : "#FFFFFF"),
+    onBrown: new Color(lum(t.brown) > 0.42 ? "#1A140E" : "#FFFFFF"),
+  };
+}
+
+// ================= ДАТЫ =================
+const pad = (n) => String(n).padStart(2, "0");
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const atTime = (ds, hm) => { const [y, mo, da] = ds.split("-").map(Number); const [h, mi] = hm.split(":").map(Number); return new Date(y, mo - 1, da, h, mi); };
+const hmText = (hm) => hm.replace(/^0(\d)/, "$1");
+const schoolYear = (d) => (d.getMonth() >= 7 ? d.getFullYear() : d.getFullYear() - 1);
+const DAY_FULL = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
+function dayLabel(ds, now) {
+  const a = new Date(now); a.setHours(0, 0, 0, 0);
+  const diff = Math.round((atTime(ds, "00:00") - a) / 86400e3);
+  return diff === 0 ? "Сегодня" : diff === 1 ? "Завтра" : DAY_FULL[atTime(ds, "00:00").getDay()];
+}
+
+// ================= EDUPAGE =================
+function parseEduLink(input) {
+  let s = String(input || "").trim();
+  if (!s) return null;
+  if (!/^https?:\/\//i.test(s)) s = "https://" + s;
+  const m = s.match(/^https?:\/\/([a-z0-9-]+\.edupage\.org)(\/[^#]*)?/i);
+  if (!m) return null;
+  const cls = (s.match(/[?&#]class=([^&#]+)/) || [])[1] || null;
+  return { host: m[1].toLowerCase(), classId: cls ? decodeURIComponent(cls) : null };
+}
+
+async function post(path, args) {
+  const r = new Request(`https://${settings.school}${path}`);
+  r.method = "POST";
+  r.timeoutInterval = 20;
+  r.headers = { "Content-Type": "application/json; charset=utf-8" };
+  r.body = JSON.stringify({ __args: args, __gsh: "00000000" });
+  const j = await r.loadJSON();
+  if (!j || !j.r) throw new Error("EduPage: пустой ответ");
+  return j.r;
+}
+
+async function loadBase(force) {
+  const name = `base_${KEY()}.json`;
+  const cached = readJSON(name, null);
+  if (cached && !force && Date.now() - cached.fetched < 24 * 3600e3) return cached;
+  try {
+    const now = new Date();
+    const viewer = await post("/timetable/server/ttviewer.js?__func=getTTViewerData", [null, schoolYear(now)]);
+    const list = (viewer.regular && viewer.regular.timetables) || [];
+    const usable = list.filter((t) => t.datefrom <= ymd(now)).sort((a, b) => (a.datefrom < b.datefrom ? 1 : -1));
+    const ttNum = (usable[0] && usable[0].tt_num) || viewer.regular.default_num;
+    const reg = await post("/timetable/server/regulartt.js?__func=regularttGetData", [null, String(ttNum)]);
+    const T = {};
+    for (const t of reg.dbiAccessorRes.tables) T[t.id] = t.data_rows || [];
+    const base = { fetched: Date.now(), subjects: {}, rooms: {}, classes: [], periods: {}, groups: {} };
+    T.subjects.forEach((s) => (base.subjects[s.id] = s.name));
+    T.classrooms.forEach((r) => (base.rooms[r.id] = r.short || r.name));
+    T.periods.forEach((p) => (base.periods[p.period] = p.name || p.period));
+    base.classes = T.classes.map((c) => ({ id: c.id, name: c.name.split(/,\s+/)[0].trim() }));
+    const gById = {};
+    T.groups.forEach((g) => (gById[g.id] = g));
+    const used = {};
+    T.lessons.forEach((l) => (l.groupids || []).forEach((gid) => {
+      const g = gById[gid];
+      if (!g || g.entireclass) return;
+      const k = g.classid + ":" + g.ascttdivision;
+      (used[k] = used[k] || new Set()).add(base.subjects[l.subjectid] || "");
+    }));
+    T.groups.forEach((g) => {
+      if (g.entireclass || !used[g.classid + ":" + g.ascttdivision]) return;
+      const c = (base.groups[g.classid] = base.groups[g.classid] || {});
+      const d = (c[g.ascttdivision] = c[g.ascttdivision] || { names: [], subjects: [...used[g.classid + ":" + g.ascttdivision]] });
+      d.names.push(g.name.trim());
+    });
+    writeJSON(name, base);
+    return base;
+  } catch (e) {
+    if (cached) return cached;
+    throw e;
+  }
+}
+
+async function loadCurrent(cls, force) {
+  const name = `cur_${KEY()}_${cls.id.replace(/\W/g, "_")}.json`;
+  const cached = readJSON(name, null);
+  if (cached && !force && Date.now() - cached.fetched < (CHECK_EVERY_MIN - 2) * 60e3) return cached;
+  try {
+    const now = new Date();
+    const monday = addDays(now, -((now.getDay() + 6) % 7));
+    const r = await post("/timetable/server/currenttt.js?__func=curentttGetData", [null, {
+      year: schoolYear(now), datefrom: ymd(monday), dateto: ymd(addDays(monday, 13)), table: "classes", id: cls.id,
+      showColors: true, showIgroupsInClasses: false, showOrig: true, log_module: "CurrentTTView",
+    }]);
+    const data = { fetched: Date.now(), items: r.ttitems || [] };
+    writeJSON(name, data);
+    return data;
+  } catch (e) {
+    if (cached) return Object.assign({ offline: true }, cached);
+    throw e;
+  }
+}
+
+// ================= ПЕРЕВОД, ИКОНКИ, УРОКИ =================
+const plain = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const subjectName = (raw) => {
+  if (settings.lang !== "ru") return raw;
+  const p = plain(raw);
+  for (const [k, ru] of DICT.ru) if (p.includes(k)) return ru;
+  return raw;
+};
+const iconFor = (name) => { const p = plain(name); for (const [k, i] of ICONS.map) if (p.includes(plain(k))) return i; return "book"; };
+
+function buildLessons(base, cls, items) {
+  const mine = (settings.groups && settings.groups[cls.id]) || {};
+  const divs = base.groups[cls.id] || {};
+  const divOf = (g) => Object.keys(divs).find((d) => divs[d].names.includes(g)) || null;
+  const hide = (settings.hide || []).map(plain);
+  const slots = {};
+  for (const it of items) {
+    if (it.classids && !it.classids.includes(cls.id)) continue;
+    const raw = it.name || base.subjects[it.subjectid] || "Урок";
+    if (hide.some((h) => h && plain(raw).includes(h))) continue;
+    const isBreak = /vahetund|soogi/.test(plain(raw));
+    if (isBreak && !settings.showBreaks) continue;
+    const gn = (it.groupnames || []).map((g) => (g || "").trim()).filter(Boolean);
+    if (gn.length && !gn.some((g) => { const d = divOf(g); return d === null || !mine[d] || mine[d] === g; })) continue;
+    if (!it.starttime || !it.endtime || !it.date) continue;
+    const key = it.date + " " + it.starttime + (it.removed ? " x" : "");
+    const s = (slots[key] = slots[key] || {
+      date: it.date, startText: hmText(it.starttime), endText: hmText(it.endtime),
+      start: atTime(it.date, it.starttime), end: atTime(it.date, it.endtime),
+      period: base.periods[it.uniperiod] != null ? base.periods[it.uniperiod] : it.uniperiod,
+      subjects: [], rooms: [], changed: false, removed: !!it.removed, isBreak,
+    });
+    const n = subjectName(raw);
+    if (!s.subjects.includes(n)) s.subjects.push(n);
+    (it.classroomids || []).map((r) => base.rooms[r]).filter(Boolean).forEach((r) => !s.rooms.includes(r) && s.rooms.push(r));
+    if (it.changed) s.changed = true;
+  }
+  return Object.values(slots).filter((s) => !s.removed)
+    .map((s) => Object.assign(s, { subject: s.subjects.join(" / "), room: s.rooms.join(", "), icon: iconFor(s.subjects[0]) }))
+    .sort((a, b) => a.start - b.start);
+}
+
+function computeState(lessons, now) {
+  for (const l of lessons) {
+    if (l.end <= now) continue;
+    const day = lessons.filter((x) => x.date === l.date);
+    const idx = day.indexOf(l);
+    return { now: l.start <= now, lesson: l, index: idx, day, rest: day.slice(idx + 1) };
+  }
+  return null;
+}
+
+// Рисованная иконка (пути только M/L/C/Z, как в приложении)
+function iconImage(id, color, px) {
+  const d = ICONS.icons[id] || ICONS.icons.book;
+  const ctx = new DrawContext();
+  ctx.size = new Size(px, px);
+  ctx.opaque = false;
+  ctx.respectScreenScale = true;
+  const k = px / 24;
+  const path = new Path();
+  const t = d.replace(/([MLCZ])/g, " $1 ").trim().split(/\s+/);
+  let i = 0, cmd = "";
+  const num = () => Number(t[i++]) * k;
+  while (i < t.length) {
+    if ("MLCZ".includes(t[i])) { cmd = t[i++]; if (cmd === "Z") path.closeSubpath(); continue; }
+    if (cmd === "M") { path.move(new Point(num(), num())); cmd = "L"; }
+    else if (cmd === "L") path.addLine(new Point(num(), num()));
+    else if (cmd === "C") { const c1 = new Point(num(), num()), c2 = new Point(num(), num()), p = new Point(num(), num()); path.addCurve(p, c1, c2); }
+    else i++;
+  }
+  ctx.addPath(path);
+  ctx.setStrokeColor(color);
+  ctx.setLineWidth(1.9 * k);
+  ctx.strokePath();
+  return ctx.getImage();
+}
+
+// ================= ФОН =================
+function widgetSize(family) {
+  const h = Device.screenSize().height;
+  const big = h >= 896;
+  if (family === "small") return big ? [170, 170] : [158, 158];
+  if (family === "large") return big ? [364, 382] : [338, 354];
+  return big ? [364, 170] : [338, 158];
+}
+function backgroundImage(family) {
+  const photo = fm.fileExists(P("photo.jpg")) ? fm.readImage(P("photo.jpg")) : null;
+  if (!photo) return null;
+  const [w, h] = widgetSize(family);
+  const ctx = new DrawContext();
+  ctx.size = new Size(w, h);
+  ctx.respectScreenScale = true;
+  const k = Math.max(w / photo.size.width, h / photo.size.height);
+  const dw = photo.size.width * k, dh = photo.size.height * k;
+  ctx.drawImageInRect(photo, new Rect((w - dw) / 2, (h - dh) / 2, dw, dh));
+  ctx.setFillColor(new Color("#000000", 0.45));
+  ctx.fillRect(new Rect(0, 0, w, h));
+  return ctx.getImage();
+}
+
+// ================= ВИДЖЕТ =================
+function txt(stack, s, size, color, weight = "bold", lines = 1) {
+  const t = stack.addText(String(s));
+  t.font = weight === "heavy" ? Font.heavyRoundedSystemFont(size) : weight === "semibold" ? Font.semiboldRoundedSystemFont(size) : weight === "medium" ? Font.mediumRoundedSystemFont(size) : Font.boldRoundedSystemFont(size);
+  t.textColor = color;
+  t.lineLimit = lines;
+  t.minimumScaleFactor = 0.55;
+  return t;
+}
+function chip(stack, s, bg, fg) {
+  const c = stack.addStack();
+  c.backgroundColor = bg; c.cornerRadius = 7; c.setPadding(2, 7, 2, 7);
+  txt(c, s, 9, fg, "bold");
+}
+function tile(stack, st, T, size) {
+  const t = stack.addStack();
+  t.size = new Size(size, size);
+  t.cornerRadius = size * 0.32;
+  t.backgroundColor = st.now ? T.accent : T.brown;
+  t.centerAlignContent();
+  const img = t.addImage(iconImage(st.lesson.icon, st.now ? T.onAccent : T.onBrown, Math.round(size * 0.56)));
+  img.imageSize = new Size(size * 0.56, size * 0.56);
+}
+
+function mainBlock(w, st, T, big, now) {
+  const l = st.lesson;
+  txt(w, st.now ? `СЕЙЧАС · ДО ${l.endText}` : l.isBreak ? "ДАЛЬШЕ" : "СЛЕДУЮЩИЙ УРОК", 9, T.muted, "heavy");
+  w.addSpacer(6);
+  const row = w.addStack();
+  row.centerAlignContent();
+  tile(row, st, T, big ? 44 : 38);
+  row.addSpacer(8);
+  const col = row.addStack();
+  col.layoutVertically();
+  txt(col, l.subject, big ? 16 : 14, T.text, "heavy", 2);
+  col.addSpacer(3);
+  const chips = col.addStack();
+  if (l.room) { chip(chips, `каб. ${l.room}`, T.card2, T.text); chips.addSpacer(4); }
+  if (l.changed) chip(chips, "замена", T.accent, T.onAccent);
+  w.addSpacer();
+  txt(w, `${l.startText} – ${l.endText}`, big ? 30 : 24, T.text, "heavy");
+  const per = l.isBreak ? "" : ` · ${l.period}-й урок`;
+  txt(w, st.now ? `до ${l.endText}${per}` : `${dayLabel(l.date, now)}${per}`, 10, T.muted, "semibold");
+}
+
+function nextPanel(stack, st, T, count) {
+  const p = stack.addStack();
+  p.layoutVertically();
+  p.backgroundColor = T.card2;
+  p.cornerRadius = 16;
+  p.setPadding(10, 10, 10, 10);
+  txt(p, "ДАЛЬШЕ", 9, T.muted, "heavy");
+  p.addSpacer(6);
+  if (!st.rest.length) txt(p, "Это последний урок", 11, T.text, "bold", 2);
+  st.rest.slice(0, count).forEach((n, i) => {
+    const r = p.addStack();
+    r.topAlignContent();
+    const im = r.addImage(iconImage(n.icon, T.accent, 14));
+    im.imageSize = new Size(14, 14);
+    r.addSpacer(6);
+    const c = r.addStack();
+    c.layoutVertically();
+    txt(c, n.subject + (n.changed ? " · замена" : ""), 11, T.text, "heavy");
+    txt(c, n.startText + (n.room ? ` · ${n.room}` : ""), 9, T.muted, "semibold");
+    if (i < count - 1) p.addSpacer(6);
+  });
+  p.addSpacer();
+  return p;
+}
+
+function messageWidget(T, family, title, sub) {
+  const w = new ListWidget();
+  w.backgroundColor = T.card;
+  const bg = backgroundImage(family); if (bg) w.backgroundImage = bg;
+  w.setPadding(16, 16, 16, 16);
+  txt(w, title, 15, T.text, "heavy", 3);
+  if (sub) { w.addSpacer(4); txt(w, sub, 11, T.muted, "medium", 4); }
+  w.addSpacer();
+  return w;
+}
+
+function buildWidget(st, T, family, now) {
+  const w = new ListWidget();
+  w.backgroundColor = T.card;
+  const bg = backgroundImage(family); if (bg) w.backgroundImage = bg;
+  w.url = `https://${settings.school}/timetable/`;
+  if (family === "small") {
+    w.setPadding(14, 14, 14, 14);
+    mainBlock(w, st, T, false, now);
+  } else if (family === "large") {
+    w.setPadding(16, 16, 16, 16);
+    const top = w.addStack(); top.layoutVertically(); top.size = new Size(0, 150);
+    mainBlock(top, st, T, true, now);
+    w.addSpacer(12);
+    nextPanel(w, st, T, 6);
+  } else {
+    w.setPadding(16, 16, 16, 16);
+    const row = w.addStack();
+    const left = row.addStack(); left.layoutVertically();
+    mainBlock(left, st, T, false, now);
+    row.addSpacer(12);
+    const right = nextPanel(row, st, T, 3);
+    right.size = new Size(128, 0);
+  }
+  const change = st.now ? st.lesson.end : st.lesson.start;
+  const max = new Date(now.getTime() + CHECK_EVERY_MIN * 60e3);
+  w.refreshAfterDate = change < max ? change : max;
+  return w;
+}
+
+// ================= УВЕДОМЛЕНИЯ О ЗАМЕНАХ =================
+async function notifyChanges(base, cls, items) {
+  if (!NOTIFY_CHANGES) return;
+  const name = `seen_${KEY()}_${cls.id.replace(/\W/g, "_")}.json`;
+  const seen = readJSON(name, null);
+  const now = new Date();
+  const horizon = [ymd(now), ymd(addDays(now, 1)), ymd(addDays(now, 2))];
+  const ch = items.filter((it) => (it.changed || it.removed) && it.date >= ymd(now));
+  const key = (it) => [it.date, it.uniperiod, it.subjectid, (it.groupnames || []).join("+"), it.removed ? "x" : "c", (it.classroomids || []).join("+")].join("|");
+  writeJSON(name, ch.map(key));
+  if (!seen) return;
+  const fresh = ch.filter((it) => !seen.includes(key(it)) && horizon.includes(it.date));
+  if (!fresh.length) return;
+  const n = new Notification();
+  n.title = `Замены в расписании · ${cls.name}`;
+  n.body = fresh.slice(0, 6).map((it) => `${dayLabel(it.date, now)}, ${hmText(it.starttime)}: ${subjectName(base.subjects[it.subjectid] || it.name || "Урок")}${it.removed ? " — отменён" : " — замена"}`).join("\n");
+  n.threadIdentifier = "uroki-changes";
+  await n.schedule();
+}
+
+// ================= ЗАПУСК =================
+async function render(family, force) {
+  const T = theme();
+  let base;
+  try { base = await loadBase(false); } catch (e) { return messageWidget(T, family, "Нет связи с EduPage", "Проверь интернет. Виджет попробует снова."); }
+  const want = (args.widgetParameter || "").trim().toLowerCase().replace(/\s+/g, "");
+  const cls = (want && base.classes.find((c) => c.name.toLowerCase().replace(/\s+/g, "") === want)) || base.classes.find((c) => c.id === settings.classId);
+  if (!cls) return messageWidget(T, family, "Выбери класс", "Открой скрипт в Scriptable → «Класс и группы»");
+  let cur;
+  try { cur = await loadCurrent(cls, force); } catch (e) { return messageWidget(T, family, "Нет связи с EduPage", "Расписание ещё не загружалось."); }
+  if (!cur.offline) { try { await notifyChanges(base, cls, cur.items); } catch (e) {} }
+  const now = new Date();
+  const st = computeState(buildLessons(base, cls, cur.items), now);
+  if (!st) return messageWidget(T, family, "Уроков пока нет", `${cls.name} · на ближайшие две недели пусто`);
+  return buildWidget(st, T, family, now);
+}
+
+async function pick(title, message, options) {
+  const a = new Alert();
+  a.title = title;
+  if (message) a.message = message;
+  options.forEach((o) => a.addAction(o));
+  a.addCancelAction("Отмена");
+  return a.presentSheet();
+}
+
+async function menu() {
+  while (true) {
+    const i = await pick("Уроки", `Школа: ${settings.school}${settings.className ? "\nКласс: " + settings.className : ""}`, [
+      "Класс и группы", "Школа (ссылка EduPage)", "Тема", "Фото фона", "Убрать фото",
+      "Предпросмотр: средний", "Предпросмотр: маленький", "Предпросмотр: большой", "Обновить сейчас",
+    ]);
+    if (i < 0) return;
+    try {
+      if (i === 0) {
+        const base = await loadBase(false);
+        const j = await pick("Класс", "", base.classes.map((c) => (c.id === settings.classId ? "✓ " : "") + c.name));
+        if (j < 0) continue;
+        settings.classId = base.classes[j].id;
+        settings.className = base.classes[j].name;
+        const divs = base.groups[settings.classId] || {};
+        settings.groups[settings.classId] = settings.groups[settings.classId] || {};
+        for (const d of Object.keys(divs)) {
+          if (divs[d].names.length < 2) continue;
+          const subj = [...new Set(divs[d].subjects.map(subjectName))].slice(0, 3).join(", ");
+          const g = await pick("Твоя группа", subj, [...divs[d].names, "Все группы"]);
+          if (g >= 0 && g < divs[d].names.length) settings.groups[settings.classId][d] = divs[d].names[g];
+          else if (g >= 0) delete settings.groups[settings.classId][d];
+        }
+        saveSettings();
+      } else if (i === 1) {
+        const a = new Alert();
+        a.title = "Ссылка на расписание";
+        a.message = "Любая ссылка EduPage, например https://mustamae-techno.edupage.org/timetable/";
+        a.addTextField("https://…edupage.org/timetable/", "");
+        a.addAction("Открыть");
+        a.addCancelAction("Отмена");
+        if ((await a.presentAlert()) < 0) continue;
+        const p = parseEduLink(a.textFieldValue(0));
+        if (!p) { const e = new Alert(); e.title = "Это не ссылка на EduPage"; e.addAction("OK"); await e.present(); continue; }
+        settings.school = p.host;
+        settings.classId = p.classId || null;
+        settings.className = "";
+        saveSettings();
+        await loadBase(true);
+      } else if (i === 2) {
+        const j = await pick("Тема", "", PRESETS.map((p) => (p.id === settings.theme ? "✓ " : "") + p.name));
+        if (j >= 0) { settings.theme = PRESETS[j].id; delete settings.customTheme; saveSettings(); }
+      } else if (i === 3) {
+        const img = await Photos.fromLibrary();
+        fm.writeImage(P("photo.jpg"), img);
+      } else if (i === 4) {
+        if (fm.fileExists(P("photo.jpg"))) fm.remove(P("photo.jpg"));
+      } else if (i >= 5 && i <= 7) {
+        const fam = ["medium", "small", "large"][i - 5];
+        const w = await render(fam, false);
+        if (fam === "small") await w.presentSmall(); else if (fam === "large") await w.presentLarge(); else await w.presentMedium();
+        return;
+      } else if (i === 8) {
+        await loadBase(true);
+        const base = await loadBase(false);
+        const cls = base.classes.find((c) => c.id === settings.classId);
+        if (cls) await loadCurrent(cls, true);
+      }
+    } catch (e) {
+      const a = new Alert(); a.title = "Ошибка"; a.message = String(e); a.addAction("OK"); await a.present();
+    }
+  }
+}
+
+if (config.runsInApp) {
+  await menu();
+} else {
+  Script.setWidget(await render(config.widgetFamily || "medium", false));
+}
+Script.complete();
