@@ -146,7 +146,7 @@ export async function fetchCurrent(post, classId, now = new Date()) {
 // ---------- перевод и иконки ----------
 export const plain = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
-export function makeDict(dict) {
+export function makeDict(dict, icons) {
   const subjectName = (raw, lang) => {
     if (lang !== "ru") return raw;
     const p = plain(raw);
@@ -155,9 +155,10 @@ export function makeDict(dict) {
   };
   const iconFor = (name) => {
     const s = plain(name);
-    for (const [k, i] of dict.icons) if (s.includes(plain(k))) return i;
-    return "📚";
+    for (const [k, i] of icons.map) if (s.includes(plain(k))) return i;
+    return "book";
   };
+  const iconPath = (id) => icons.icons[id] || icons.icons.book;
   const groupName = (raw, lang) => {
     if (lang !== "ru") return raw;
     return raw
@@ -166,7 +167,7 @@ export function makeDict(dict) {
       .replace(/r[üu]hm/i, "группа")
       .replace(/\bgr\b\.?/i, "гр.");
   };
-  return { subjectName, iconFor, groupName };
+  return { subjectName, iconFor, iconPath, groupName };
 }
 
 // ---------- уроки ----------
