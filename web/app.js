@@ -330,7 +330,7 @@ function renderChanges(now) {
     }
   }
   el.innerHTML = topbar() + `
-    <h1 class="title">Замены<small>${rows.length ? `${rows.length} ${plural(rows.length, "изменение", "изменения", "изменений")} впереди` : "Обновляются каждые 30 минут"}</small></h1>
+    <h1 class="title">Замены<small>${rows.length ? `${rows.length} ${plural(rows.length, "изменение", "изменения", "изменений")} впереди` : "Обновляются автоматически"}</small></h1>
     <div class="pills">
       <button class="pill ${changesScope === "mine" ? "white" : "brown"}" data-scope="mine">Мой класс</button>
       <button class="pill ${changesScope === "school" ? "white" : "brown"}" data-scope="school">Вся школа</button>

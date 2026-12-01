@@ -54,7 +54,18 @@ const index = [];
 for (const host of hosts) {
   try {
     const post = makePost(transport, host);
-    const base = await fetchBase(post);
+    // Справочник (тяжёлый запрос) — не чаще раза в сутки: берём с опубликованного сайта, если свежий
+    let base = null;
+    if (PREVIOUS) {
+      try {
+        const r = await fetch(`${PREVIOUS}/data/${host}/base.json`);
+        if (r.ok) {
+          const b = await r.json();
+          if (Date.now() - b.fetched < 24 * 3600e3) { base = b; console.log(`${host}: справочник с сайта (свежий)`); }
+        }
+      } catch {}
+    }
+    if (!base) base = await fetchBase(post);
     const dir = path.join(out, "data", host);
     fs.mkdirSync(path.join(dir, "cur"), { recursive: true });
     fs.writeFileSync(path.join(dir, "base.json"), JSON.stringify(base));
@@ -79,4 +90,4 @@ for (const host of hosts) {
 }
 fs.mkdirSync(path.join(out, "data"), { recursive: true });
 fs.writeFileSync(path.join(out, "data", "schools.json"), JSON.stringify(index));
-if (!total) process.exit(1);
+if (!total) console.error("::warning::EduPage сейчас не отвечает — сайт опубликован без новых данных, попробуем в следующий раз");

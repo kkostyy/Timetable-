@@ -2,7 +2,8 @@ name: Сайт и расписание
 
 on:
   schedule:
-    - cron: "*/30 * * * *"   # замены каждые 30 минут
+    # Замены — раз в час в учебное время (7:00–17:00 по Таллину, будни), чтобы не нагружать EduPage
+    - cron: "17 5-15 * * 1-5"
   push:
     branches: [main]
     paths: ["web/**", "scripts/**", ".github/workflows/site.yml"]
