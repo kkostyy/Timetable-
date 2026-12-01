@@ -19,25 +19,30 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Ключ подписи (если добавлен в Secrets)
+      - name: Ключ подписи (из Secrets, иначе временный)
         env:
           KEYSTORE_B64: ${{ secrets.UROKI_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.UROKI_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.UROKI_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.UROKI_KEY_PASSWORD }}
         run: |
+          KS="$RUNNER_TEMP/uroki.keystore"
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/uroki.keystore"
-            echo "UROKI_KEYSTORE=$RUNNER_TEMP/uroki.keystore" >> "$GITHUB_ENV"
+            echo "$KEYSTORE_B64" | base64 -d > "$KS"
           else
             echo "::warning::Секрет UROKI_KEYSTORE_B64 не задан — APK подписан временным ключом (обновление поверх другой сборки не встанет)"
-            mkdir -p ~/.android
-            [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android \
-              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            KS_PASS=temporary; KS_ALIAS=uroki; KEY_PASS=temporary
+            keytool -genkeypair -keystore "$KS" -storepass "$KS_PASS" -alias "$KS_ALIAS" -keypass "$KEY_PASS" \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Uroki CI,O=Uroki,C=EE"
           fi
+          {
+            echo "UROKI_KEYSTORE=$KS"
+            echo "UROKI_KEYSTORE_PASSWORD=$KS_PASS"
+            echo "UROKI_KEY_ALIAS=$KS_ALIAS"
+            echo "UROKI_KEY_PASSWORD=$KEY_PASS"
+          } >> "$GITHUB_ENV"
       - name: Сборка APK
         working-directory: android
-        env:
-          UROKI_KEYSTORE_PASSWORD: ${{ secrets.UROKI_KEYSTORE_PASSWORD }}
-          UROKI_KEY_ALIAS: ${{ secrets.UROKI_KEY_ALIAS }}
-          UROKI_KEY_PASSWORD: ${{ secrets.UROKI_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
