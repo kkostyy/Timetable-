@@ -71,12 +71,21 @@ class Repo(private val ctx: Context) {
     private val schoolUrl get() = "https://$school"
     private val key get() = school.substringBefore(".edupage.org").replace(Regex("\\W"), "_")
 
-    /** Цвета темы (сайт присылает готовую тему). */
-    data class Theme(val text: Int, val accent: Int, val bgA: Int, val bgB: Int)
+    /** Цвета темы (сайт присылает готовую тему, как в web/theme.js). */
+    data class Theme(
+        val text: Int, val muted: Int, val accent: Int, val onAccent: Int,
+        val brown: Int, val onBrown: Int, val card: Int, val card2: Int,
+    )
     val theme: Theme get() {
         val t = settings.optJSONObject("resolvedTheme")
-        fun c(k: String, d: String) = runCatching { android.graphics.Color.parseColor(t?.optString(k)?.ifBlank { d } ?: d) }.getOrDefault(android.graphics.Color.parseColor(d))
-        return Theme(c("text", "#FFFFFF"), c("accent", "#FFB340"), c("bgA", "#B8862E"), c("bgB", "#6E4716"))
+        fun c(k: String, d: String): Int {
+            val v = t?.optString(k).orEmpty().ifBlank { d }
+            return runCatching { android.graphics.Color.parseColor(v) }.getOrDefault(android.graphics.Color.parseColor(d))
+        }
+        return Theme(
+            c("text", "#FFFFFF"), c("muted", "#A39684"), c("accent", "#FDE58A"), c("onAccent", "#1A140E"),
+            c("brown", "#8A6A48"), c("onBrown", "#FFFFFF"), c("card", "#221B15"), c("card2", "#2E251D"),
+        )
     }
 
     // ---------- файлы ----------

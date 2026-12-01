@@ -6,17 +6,17 @@
   <TextView android:id="@+id/header" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:textSize="10sp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end"
     android:fontFamily="sans-serif-medium" android:textStyle="bold"
-    android:shadowColor="#55000000" android:shadowDy="1" android:shadowRadius="2" android:letterSpacing="0.06" android:alpha="0.8"/>
+     android:letterSpacing="0.06" />
   <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
       android:gravity="center_vertical" android:layout_marginTop="6dp">
-    <FrameLayout android:layout_width="38dp" android:layout_height="38dp" android:background="@drawable/icon_bg">
+    <FrameLayout android:layout_width="38dp" android:layout_height="38dp" android:id="@+id/iconBox" android:background="@drawable/icon_bg">
       <ImageView android:id="@+id/icon" android:layout_width="23dp" android:layout_height="23dp" android:layout_gravity="center" android:contentDescription="@null"/>
     </FrameLayout>
     <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginStart="10dp">
       <TextView android:id="@+id/subject" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:textSize="14sp" android:textColor="#FFFFFF" android:maxLines="2" android:ellipsize="end"
     android:fontFamily="sans-serif-medium" android:textStyle="bold"
-    android:shadowColor="#55000000" android:shadowDy="1" android:shadowRadius="2" />
+     />
       <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="3dp">
         <TextView android:id="@+id/chipRoom" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:background="@drawable/chip_bg" android:paddingStart="7dp" android:paddingEnd="7dp" android:paddingTop="2dp" android:paddingBottom="2dp"
@@ -30,16 +30,16 @@
   <View android:layout_width="1dp" android:layout_height="8dp"/>
   <TextView android:id="@+id/time" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:textSize="24sp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end"
-    android:fontFamily="sans-serif-black" 
-    android:shadowColor="#55000000" android:shadowDy="1" android:shadowRadius="2" android:includeFontPadding="false"/>
+    android:fontFamily="sans-serif" android:textStyle="bold" 
+     android:includeFontPadding="false"/>
   <TextView android:id="@+id/sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:textSize="11sp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end"
     android:fontFamily="sans-serif" 
-    android:shadowColor="#55000000" android:shadowDy="1" android:shadowRadius="2" android:alpha="0.8" android:layout_marginTop="2dp"/>
+      android:layout_marginTop="2dp"/>
   <TextView android:id="@+id/dots" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:textSize="9sp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end"
     android:fontFamily="sans-serif" 
-    android:shadowColor="#55000000" android:shadowDy="1" android:shadowRadius="2" android:letterSpacing="0.15" android:layout_marginTop="3dp"/>
+     android:letterSpacing="0.15" android:layout_marginTop="3dp"/>
   </LinearLayout>
   <View android:layout_width="1dp" android:layout_height="10dp"/>
   <LinearLayout android:id="@+id/panel" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"  android:orientation="vertical"
@@ -47,22 +47,22 @@
     <TextView android:id="@+id/nextLabel" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:textSize="10sp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end"
     android:fontFamily="sans-serif-medium" android:textStyle="bold"
-    android:shadowColor="#55000000" android:shadowDy="1" android:shadowRadius="2" android:text="ДАЛЬШЕ" android:letterSpacing="0.06" android:alpha="0.8"/>
+     android:text="ДАЛЬШЕ" android:letterSpacing="0.06" />
     <TextView android:id="@+id/nextEmpty" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:textSize="11sp" android:textColor="#FFFFFF" android:maxLines="2" android:ellipsize="end"
     android:fontFamily="sans-serif-medium" android:textStyle="bold"
-    android:shadowColor="#55000000" android:shadowDy="1" android:shadowRadius="2" android:text="Это последний урок" android:layout_marginTop="6dp"/>
+     android:text="Это последний урок" android:layout_marginTop="6dp"/>
     <LinearLayout android:id="@+id/n1" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="6dp">
       <ImageView android:id="@+id/n1Icon" android:layout_width="16dp" android:layout_height="16dp" android:layout_marginTop="1dp" android:contentDescription="@null"/>
       <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginStart="7dp">
         <TextView android:id="@+id/n1Name" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:textSize="12sp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end"
     android:fontFamily="sans-serif-medium" android:textStyle="bold"
-    android:shadowColor="#55000000" android:shadowDy="1" android:shadowRadius="2" />
+     />
         <TextView android:id="@+id/n1Meta" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:textSize="10sp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end"
     android:fontFamily="sans-serif" 
-    android:shadowColor="#55000000" android:shadowDy="1" android:shadowRadius="2" android:alpha="0.8"/>
+     />
       </LinearLayout>
     </LinearLayout>
     <LinearLayout android:id="@+id/n2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="6dp">
@@ -71,11 +71,11 @@
         <TextView android:id="@+id/n2Name" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:textSize="12sp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end"
     android:fontFamily="sans-serif-medium" android:textStyle="bold"
-    android:shadowColor="#55000000" android:shadowDy="1" android:shadowRadius="2" />
+     />
         <TextView android:id="@+id/n2Meta" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:textSize="10sp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end"
     android:fontFamily="sans-serif" 
-    android:shadowColor="#55000000" android:shadowDy="1" android:shadowRadius="2" android:alpha="0.8"/>
+     />
       </LinearLayout>
     </LinearLayout>
     <LinearLayout android:id="@+id/n3" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="6dp">
@@ -84,11 +84,11 @@
         <TextView android:id="@+id/n3Name" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:textSize="12sp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end"
     android:fontFamily="sans-serif-medium" android:textStyle="bold"
-    android:shadowColor="#55000000" android:shadowDy="1" android:shadowRadius="2" />
+     />
         <TextView android:id="@+id/n3Meta" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:textSize="10sp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end"
     android:fontFamily="sans-serif" 
-    android:shadowColor="#55000000" android:shadowDy="1" android:shadowRadius="2" android:alpha="0.8"/>
+     />
       </LinearLayout>
     </LinearLayout>
     <LinearLayout android:id="@+id/n4" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="6dp">
@@ -97,11 +97,11 @@
         <TextView android:id="@+id/n4Name" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:textSize="12sp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end"
     android:fontFamily="sans-serif-medium" android:textStyle="bold"
-    android:shadowColor="#55000000" android:shadowDy="1" android:shadowRadius="2" />
+     />
         <TextView android:id="@+id/n4Meta" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:textSize="10sp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end"
     android:fontFamily="sans-serif" 
-    android:shadowColor="#55000000" android:shadowDy="1" android:shadowRadius="2" android:alpha="0.8"/>
+     />
       </LinearLayout>
     </LinearLayout>
   </LinearLayout>

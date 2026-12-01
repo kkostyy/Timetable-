@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
@@ -113,7 +114,7 @@ class LessonWidget : AppWidgetProvider() {
                 applyBg(ctx, d.repo, v, kind.bg)
                 v.setTextViewText(R.id.title, d.message?.first ?: "")
                 v.setTextViewText(R.id.message, d.message?.second ?: "")
-                v.setTextColor(R.id.title, theme.text); v.setTextColor(R.id.message, theme.text)
+                v.setTextColor(R.id.title, theme.text); v.setTextColor(R.id.message, theme.muted)
                 v.setOnClickPendingIntent(R.id.root, open)
                 return v
             }
@@ -131,20 +132,29 @@ class LessonWidget : AppWidgetProvider() {
             val per = if (l.isBreak) "" else " · ${l.period}-й урок"
             val sub = if (st.now) "до ${l.endText}$per" else "${d.repo.dayLabel(l.date)}$per"
 
-            text(v, R.id.header, header, theme.text)
+            text(v, R.id.header, header, theme.muted)
             text(v, R.id.subject, l.subject, theme.text)
             text(v, R.id.time, "${l.startText} – ${l.endText}", theme.text)
-            text(v, R.id.sub, sub, theme.text)
-            icon(ctx, v, R.id.icon, l.icon, theme.text)
+            text(v, R.id.sub, sub, theme.muted)
+            val nowTile = st.now
+            icon(ctx, v, R.id.icon, l.icon, if (nowTile) theme.onAccent else theme.onBrown)
             chip(v, R.id.chipRoom, if (l.room.isNotBlank()) "каб. ${l.room}" else null)
             chip(v, R.id.chipChanged, if (l.changed) "замена" else null)
+            v.setTextColor(R.id.chipRoom, theme.text)
+            v.setTextColor(R.id.chipChanged, theme.onAccent)
+            if (Build.VERSION.SDK_INT >= 31) {
+                v.setColorStateList(R.id.iconBox, "setBackgroundTintList", ColorStateList.valueOf(if (nowTile) theme.accent else theme.brown))
+                v.setColorStateList(R.id.chipRoom, "setBackgroundTintList", ColorStateList.valueOf(theme.card2))
+                v.setColorStateList(R.id.chipChanged, "setBackgroundTintList", ColorStateList.valueOf(theme.accent))
+                if (kind.rows > 0) v.setColorStateList(R.id.panel, "setBackgroundTintList", ColorStateList.valueOf(theme.card2))
+            }
 
             if (kind != Kind.WIDE) {
                 val dots = st.day.indices.joinToString("") { i -> if (i == st.index) "━" else if (i < st.index) "●" else "○" }
-                text(v, R.id.dots, dots, theme.text)
+                text(v, R.id.dots, dots, theme.accent)
             }
             if (kind.rows > 0) {
-                v.setTextColor(R.id.nextLabel, theme.text)
+                v.setTextColor(R.id.nextLabel, theme.muted)
                 v.setTextColor(R.id.nextEmpty, theme.text)
                 v.setViewVisibility(R.id.nextEmpty, if (st.rest.isEmpty()) View.VISIBLE else View.GONE)
                 val rows = listOf(
@@ -159,9 +169,9 @@ class LessonWidget : AppWidgetProvider() {
                     val n = st.rest.getOrNull(i)
                     v.setViewVisibility(row, if (n == null) View.GONE else View.VISIBLE)
                     if (n != null) {
-                        icon(ctx, v, ic, n.icon, theme.text)
-                        text(v, tv.first, n.subject + if (n.changed) "  ↻" else "", theme.text)
-                        text(v, tv.second, n.startText + if (n.room.isNotBlank()) " · каб. ${n.room}" else "", theme.text)
+                        icon(ctx, v, ic, n.icon, theme.accent)
+                        text(v, tv.first, n.subject + if (n.changed) "  · замена" else "", theme.text)
+                        text(v, tv.second, n.startText + if (n.room.isNotBlank()) " · каб. ${n.room}" else "", theme.muted)
                     }
                 }
             }

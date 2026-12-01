@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Уроки · mreal</title>
-  <meta name="description" content="Расписание Tallinna Mustamäe Reaalgümnaasium с заменами: следующий урок, кабинет, неделя.">
-  <meta name="theme-color" content="#3a2a12">
+  <title>Уроки</title>
+  <meta name="description" content="Расписание EduPage с заменами: следующий урок, кабинет, неделя, замены всей школы.">
+  <meta name="theme-color" content="#14100C">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Уроки">
@@ -15,99 +15,83 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="bg" aria-hidden="true"></div>
-
   <main id="app">
-    <header class="top">
-      <button id="classBtn" class="pill glass" aria-label="Выбрать класс">
-        <span class="school" id="schoolName">mreal</span><span id="className">Класс</span><span class="chev">▾</span>
-      </button>
-      <div class="top-right">
-        <span id="updated" class="updated"></span>
-        <button id="refreshBtn" class="icon-btn glass" aria-label="Обновить">↻</button>
-        <button id="settingsBtn" class="icon-btn glass" aria-label="Настройки">⚙︎</button>
+    <section class="view" id="view-home" data-view="home"></section>
+    <section class="view" id="view-week" data-view="week" hidden></section>
+    <section class="view" id="view-changes" data-view="changes" hidden></section>
+    <section class="view" id="view-regular" data-view="regular" hidden></section>
+
+    <section class="view" id="view-settings" data-view="settings" hidden>
+      <div class="topbar">
+        <button class="rbtn" data-go="home" aria-label="Назад"><svg data-i="ui_back"></svg></button>
+        <span></span>
       </div>
-    </header>
+      <h1 class="title">Настройки</h1>
 
-    <section id="hero" class="glass card hero" aria-live="polite"></section>
-
-    <section class="glass card">
-      <nav class="tabs" id="tabs" aria-label="Разделы">
-        <button data-t="week">Неделя</button>
-        <button data-t="changes">Замены <i id="changesCount" class="count"></i></button>
-        <button data-t="regular">Обычное</button>
-      </nav>
-      <div class="days" id="days" role="tablist"></div>
-      <ol id="list" class="list"></ol>
-    </section>
-
-    <p class="foot">Данные: <a id="footLink" href="https://mreal.edupage.org/timetable/" target="_blank" rel="noopener">mreal.edupage.org</a> · замены обновляются каждые 30 минут</p>
-  </main>
-
-  <div id="toast" class="toast glass" role="status" hidden></div>
-
-  <div id="sheet" class="sheet" hidden>
-    <div class="sheet-backdrop" data-close></div>
-    <div class="sheet-body glass" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
-      <div class="grabber"></div>
-      <h2 id="sheetTitle">Настройки</h2>
-
-      <div class="field">
-        <span>Школа</span>
-        <div class="row" id="schoolList"></div>
-        <div class="row link-row">
-          <input id="schoolLink" type="url" inputmode="url" placeholder="Ссылка EduPage, например https://mustamae-techno.edupage.org/timetable/" aria-label="Ссылка на расписание EduPage">
-          <button class="btn" id="schoolGo">Открыть</button>
+      <div class="block">
+        <div class="block-h"><svg data-i="ui_school"></svg>Школа</div>
+        <div class="chips" id="schoolList"></div>
+        <div class="link-row">
+          <input id="schoolLink" type="url" inputmode="url" placeholder="Вставь ссылку EduPage" aria-label="Ссылка на расписание EduPage">
+          <button class="sq accent" id="schoolGo" aria-label="Открыть"><svg data-i="ui_arrow"></svg></button>
         </div>
         <small class="note" id="schoolNow"></small>
       </div>
 
-      <label class="field">
-        <span>Класс / группа</span>
-        <select id="classSel"></select>
-      </label>
-
-      <div id="groupFields"></div>
-
-      <div class="field">
-        <span>Названия предметов</span>
-        <div class="seg" id="langSeg">
-          <button data-v="ru">По-русски</button>
-          <button data-v="et">Как в EduPage</button>
-        </div>
+      <div class="block">
+        <div class="block-h"><svg data-i="ui_list"></svg>Класс и группы</div>
+        <label class="field"><span>Класс / группа</span><select id="classSel"></select></label>
+        <div id="groupFields"></div>
       </div>
 
-      <label class="toggle"><input type="checkbox" id="optBreaks"> <span>Показывать обед и перемены</span></label>
-      <label class="toggle"><input type="checkbox" id="optHideNew"> <span>Скрывать доп. эстонский для новоприбывших</span></label>
-
-      <div class="field">
-        <span>Тема</span>
+      <div class="block">
+        <div class="block-h"><svg data-i="ui_palette"></svg>Тема</div>
         <div class="swatches" id="themeSwatches"></div>
         <div class="custom" id="customColors" hidden>
-          <label>Фон 1 <input type="color" name="bgA"></label>
-          <label>Фон 2 <input type="color" name="bgB"></label>
-          <label>Стекло <input type="color" name="glass"></label>
+          <label>Фон <input type="color" name="bg"></label>
+          <label>Карточки <input type="color" name="card"></label>
+          <label>Плитки <input type="color" name="brown"></label>
           <label>Акцент <input type="color" name="accent"></label>
           <label>Текст <input type="color" name="text"></label>
-          <label class="wide">Прозрачность стекла <input type="range" name="glassAlpha" min="0" max="80" step="1"></label>
         </div>
       </div>
 
-      <div class="field">
-        <span>Фон</span>
+      <div class="block">
+        <div class="block-h"><svg data-i="ui_image"></svg>Фото на карточке и виджете</div>
         <div class="row">
-          <label class="btn">Выбрать фото<input type="file" id="bgInput" accept="image/*" hidden></label>
-          <button class="btn ghost" id="bgRemove">Убрать фото</button>
+          <label class="pill white">Выбрать фото<input type="file" id="bgInput" accept="image/*" hidden></label>
+          <button class="pill brown" id="bgRemove">Убрать</button>
         </div>
         <small id="bgNote" class="note"></small>
       </div>
 
-      <div class="field" id="installNote"></div>
+      <div class="block">
+        <div class="block-h"><svg data-i="ui_filter"></svg>Показ</div>
+        <div class="field"><span>Названия предметов</span>
+          <div class="seg" id="langSeg"><button data-v="ru">По-русски</button><button data-v="et">Как в EduPage</button></div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="optBreaks"> <span>Показывать обед и перемены</span></label>
+        <label class="toggle"><input type="checkbox" id="optHideNew"> <span>Скрывать доп. эстонский для новоприбывших</span></label>
+      </div>
 
-      <button class="btn wide" data-close>Готово</button>
-    </div>
-  </div>
+      <div class="block" id="installNote" hidden>
+        <div class="block-h"><svg data-i="ui_plus"></svg>Как приложение</div>
+        <small class="note">iPhone: Safari → «Поделиться» → «На экран Домой». Android: Chrome → ⋮ → «Добавить на главный экран».</small>
+      </div>
 
+      <p class="foot">Данные: <a id="footLink" href="https://mreal.edupage.org/timetable/" target="_blank" rel="noopener">mreal.edupage.org</a> · замены обновляются каждые 30 минут</p>
+    </section>
+  </main>
+
+  <nav class="tabbar" id="tabbar" aria-label="Разделы">
+    <button data-go="home" aria-label="Главная"><svg data-i="ui_home"></svg></button>
+    <button data-go="week" aria-label="Неделя"><svg data-i="ui_calendar"></svg></button>
+    <button data-go="changes" aria-label="Замены"><svg data-i="ui_swap"></svg><i class="badge-dot" id="changesDot" hidden></i></button>
+    <button data-go="regular" aria-label="Обычное расписание"><svg data-i="ui_list"></svg></button>
+    <button data-go="settings" aria-label="Настройки"><svg data-i="ui_gear"></svg></button>
+  </nav>
+
+  <div id="toast" class="toast" role="status" hidden></div>
   <script type="module" src="app.js"></script>
 </body>
 </html>

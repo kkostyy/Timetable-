@@ -1,64 +1,88 @@
-// Темы (палитры) и свои цвета. Одна и та же тема красит сайт и виджеты.
+// Темы. Модель цветов как в макете: фон страницы, карточка, коричневая «плитка», акцент, текст.
+// Остальные оттенки (приподнятая карточка, приглушённый текст, линии) вычисляются.
 
 export const PRESETS = [
-  { id: "gold",     name: "Золото",   bgA: "#B8862E", bgB: "#6E4716", glass: "#1C1814", glassAlpha: 0.30, accent: "#FFB340", text: "#FFFFFF" },
-  { id: "night",    name: "Ночь",     bgA: "#1E1B3A", bgB: "#07070C", glass: "#FFFFFF", glassAlpha: 0.07, accent: "#8B7CFF", text: "#FFFFFF" },
-  { id: "ocean",    name: "Океан",    bgA: "#2E86DE", bgB: "#0B2E59", glass: "#04182F", glassAlpha: 0.25, accent: "#4DD4FF", text: "#FFFFFF" },
-  { id: "mint",     name: "Мята",     bgA: "#2BB39A", bgB: "#0E5E62", glass: "#06302F", glassAlpha: 0.25, accent: "#B6FF7A", text: "#FFFFFF" },
-  { id: "sunset",   name: "Закат",    bgA: "#FF7E5F", bgB: "#6A3093", glass: "#2A0E2E", glassAlpha: 0.22, accent: "#FFD166", text: "#FFFFFF" },
-  { id: "sakura",   name: "Сакура",   bgA: "#F4A6BD", bgB: "#9B5A8F", glass: "#3A1430", glassAlpha: 0.20, accent: "#FFE3EC", text: "#FFFFFF" },
-  { id: "lavender", name: "Лаванда",  bgA: "#B9A7F5", bgB: "#5B4BB4", glass: "#1E1650", glassAlpha: 0.22, accent: "#FFE066", text: "#FFFFFF" },
-  { id: "forest",   name: "Лес",      bgA: "#4E6E45", bgB: "#16231A", glass: "#0B140D", glassAlpha: 0.28, accent: "#C7E37B", text: "#FFFFFF" },
-  { id: "paper",    name: "Бумага",   bgA: "#F4ECDD", bgB: "#D8C6A5", glass: "#FFFFFF", glassAlpha: 0.55, accent: "#C2410C", text: "#2A1D0C" },
-  { id: "mono",     name: "Графит",   bgA: "#3A3A3C", bgB: "#0E0E10", glass: "#FFFFFF", glassAlpha: 0.08, accent: "#FFFFFF", text: "#FFFFFF" },
+  { id: "coffee",   name: "Кофе",     bg: "#14100C", card: "#221B15", brown: "#8A6A48", accent: "#FDE58A", text: "#FFFFFF" },
+  { id: "night",    name: "Ночь",     bg: "#0B0B10", card: "#17171F", brown: "#4B4A7A", accent: "#B4A8FF", text: "#FFFFFF" },
+  { id: "ocean",    name: "Океан",    bg: "#07131F", card: "#0F2233", brown: "#2F6A8F", accent: "#7FE0FF", text: "#FFFFFF" },
+  { id: "mint",     name: "Мята",     bg: "#09140F", card: "#13241E", brown: "#2E7A68", accent: "#B8F5A0", text: "#FFFFFF" },
+  { id: "sunset",   name: "Закат",    bg: "#170C12", card: "#26141F", brown: "#8E3F5C", accent: "#FFC27A", text: "#FFFFFF" },
+  { id: "sakura",   name: "Сакура",   bg: "#1A0F14", card: "#2A1820", brown: "#A0577A", accent: "#FFC8DA", text: "#FFFFFF" },
+  { id: "lavender", name: "Лаванда",  bg: "#110F1B", card: "#1E1930", brown: "#6B5AB8", accent: "#FFE680", text: "#FFFFFF" },
+  { id: "forest",   name: "Лес",      bg: "#0C110B", card: "#182016", brown: "#5A7347", accent: "#DDF59A", text: "#FFFFFF" },
+  { id: "paper",    name: "Бумага",   bg: "#EFE7DA", card: "#FFFFFF", brown: "#B08A5E", accent: "#2B2118", text: "#1F1710" },
+  { id: "mono",     name: "Графит",   bg: "#0D0D0E", card: "#1C1C1E", brown: "#4A4A50", accent: "#FFFFFF", text: "#FFFFFF" },
 ];
 
 export const DEFAULT_THEME = PRESETS[0];
-
-export function resolveTheme(t) {
-  if (!t) return { ...DEFAULT_THEME };
-  if (t.id && t.id !== "custom") return { ...(PRESETS.find((p) => p.id === t.id) || DEFAULT_THEME) };
-  return { ...DEFAULT_THEME, ...t, id: "custom", name: "Свои цвета" };
-}
 
 export const hexToRgb = (h) => {
   const m = /^#?([0-9a-f]{6})$/i.exec(h || "");
   const n = m ? parseInt(m[1], 16) : 0xffffff;
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
+const toHex = (rgb) => "#" + rgb.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("").toUpperCase();
+export const mix = (a, b, t) => { const x = hexToRgb(a), y = hexToRgb(b); return toHex(x.map((v, i) => v + (y[i] - v) * t)); };
 export const rgba = (h, a) => `rgba(${hexToRgb(h).join(",")},${a})`;
 const lum = (h) => {
   const [r, g, b] = hexToRgb(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-export const isDarkText = (t) => lum(t.text) < 0.4;
-// Цвет текста на акценте (чёрный или белый — что контрастнее)
-export const onAccent = (t) => (lum(t.accent) > 0.45 ? "#1A1208" : "#FFFFFF");
+const contrastOn = (bg) => (lum(bg) > 0.42 ? "#1A140E" : "#FFFFFF");
+
+export function resolveTheme(t) {
+  let base;
+  if (!t) base = { ...DEFAULT_THEME };
+  else if (t.id && t.id !== "custom") base = { ...(PRESETS.find((p) => p.id === t.id) || DEFAULT_THEME) };
+  else base = { ...DEFAULT_THEME, ...t, id: "custom", name: "Свои цвета" };
+  // производные цвета
+  const light = lum(base.bg) > 0.4;
+  base.card2 = mix(base.card, base.text, light ? 0.05 : 0.07);
+  base.muted = mix(base.text, base.card, 0.42);
+  base.onAccent = contrastOn(base.accent);
+  base.onBrown = contrastOn(base.brown);
+  base.danger = light ? "#C0392B" : "#F28B82";
+  base.light = light;
+  return base;
+}
 
 export function applyTheme(t) {
   const r = document.documentElement.style;
-  const ink = hexToRgb(t.text).join(",");
-  r.setProperty("--bg-a", t.bgA);
-  r.setProperty("--bg-b", t.bgB);
-  r.setProperty("--text", t.text);
-  r.setProperty("--ink", ink);
-  r.setProperty("--glass", rgba(t.glass, t.glassAlpha));
-  r.setProperty("--accent", t.accent);
-  r.setProperty("--on-accent", onAccent(t));
-  r.setProperty("--shade", isDarkText(t) ? "none" : "0 1px 2px rgba(0,0,0,.3)");
-  r.setProperty("--sheet", rgba(t.bgB, 0.84));
-  document.documentElement.dataset.ink = isDarkText(t) ? "dark" : "light";
+  for (const k of ["bg", "card", "card2", "brown", "accent", "text", "muted", "onAccent", "onBrown", "danger"]) {
+    r.setProperty("--" + k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase()), t[k]);
+  }
+  r.setProperty("--ink", hexToRgb(t.text).join(","));
+  r.setProperty("--accent-rgb", hexToRgb(t.accent).join(","));
+  document.documentElement.dataset.light = t.light ? "1" : "0";
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = t.bgB;
+  if (meta) meta.content = t.bg;
 }
 
-// Фон для виджета без фото: градиент темы (холст)
-export function gradientCanvas(t, w = 1200, h = 1200) {
+// «Металлическая» карточка без фото: переливы из цветов темы
+export function cardCanvas(t, w = 1200, h = 760) {
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
   const x = c.getContext("2d");
   const g = x.createLinearGradient(0, 0, w, h);
-  g.addColorStop(0, t.bgA); g.addColorStop(1, t.bgB);
+  g.addColorStop(0, mix(t.brown, "#FFFFFF", 0.35));
+  g.addColorStop(0.35, t.brown);
+  g.addColorStop(0.6, mix(t.accent, t.brown, 0.4));
+  g.addColorStop(1, mix(t.brown, t.card, 0.5));
   x.fillStyle = g; x.fillRect(0, 0, w, h);
+  // мягкие волны-блики
+  x.globalCompositeOperation = "soft-light";
+  for (let i = 0; i < 6; i++) {
+    const y0 = (h / 6) * i;
+    const gr = x.createLinearGradient(0, y0, w, y0 + h / 3);
+    gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(0.5, "rgba(255,255,255,0.55)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = gr;
+    x.beginPath();
+    x.moveTo(0, y0);
+    x.bezierCurveTo(w * 0.3, y0 - h * 0.25, w * 0.6, y0 + h * 0.35, w, y0 - h * 0.05);
+    x.lineTo(w, y0 + h * 0.12);
+    x.bezierCurveTo(w * 0.6, y0 + h * 0.5, w * 0.3, y0 - h * 0.1, 0, y0 + h * 0.16);
+    x.closePath(); x.fill();
+  }
+  x.globalCompositeOperation = "source-over";
   return c;
 }
