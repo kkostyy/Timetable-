@@ -21,24 +21,21 @@
     <section class="view" id="view-changes" data-view="changes" hidden></section>
     <section class="view" id="view-regular" data-view="regular" hidden></section>
 
-    <section class="view" id="view-settings" data-view="settings" hidden>
+    <section class="view" id="view-profile" data-view="profile" hidden>
       <div class="topbar">
         <button class="rbtn" data-go="home" aria-label="Назад"><svg data-i="ui_back"></svg></button>
         <span></span>
       </div>
-      <h1 class="title">Настройки</h1>
+      <h1 class="title">Профиль</h1>
 
-      <div class="block">
-        <div class="block-h"><svg data-i="human"></svg>Профиль</div>
-        <div class="prof">
-          <div class="avatar" id="profAvatar"></div>
-          <label class="field" style="flex:1;min-width:0"><span>Как тебя зовут</span>
-            <input id="profName" type="text" maxlength="30" autocomplete="given-name" placeholder="Имя"></label>
+      <div class="block prof-hero">
+        <div class="prof-pic">
+          <div class="avatar big" id="profAvatar"></div>
+          <label class="prof-cam" aria-label="Выбрать фото профиля"><svg data-i="ui_image"></svg><input type="file" id="avatarInput" accept="image/*" hidden></label>
         </div>
-        <div class="row">
-          <label class="pill white">Фото профиля<input type="file" id="avatarInput" accept="image/*" hidden></label>
-          <button class="pill brown" id="avatarRemove">Убрать</button>
-        </div>
+        <label class="field prof-name"><span>Как тебя зовут</span>
+          <input id="profName" type="text" maxlength="30" autocomplete="given-name" placeholder="Имя"></label>
+        <button class="pill brown" id="avatarRemove">Убрать фото</button>
       </div>
 
       <div class="block">
@@ -56,6 +53,20 @@
         <label class="field"><span>Класс / группа</span><select id="classSel"></select></label>
         <div id="groupFields"></div>
       </div>
+    </section>
+
+    <section class="view" id="view-settings" data-view="settings" hidden>
+      <div class="topbar">
+        <button class="rbtn" data-go="home" aria-label="Назад"><svg data-i="ui_back"></svg></button>
+        <span></span>
+      </div>
+      <h1 class="title">Настройки</h1>
+
+      <button class="block prof-row" data-go="profile" aria-label="Открыть профиль">
+        <div class="avatar" id="rowAvatar"></div>
+        <div class="prof-row-t"><b id="rowName">Профиль</b><small id="rowSub"></small></div>
+        <svg data-i="ui_arrow"></svg>
+      </button>
 
       <div class="block">
         <div class="block-h"><svg data-i="ui_palette"></svg>Тема</div>

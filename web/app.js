@@ -170,7 +170,7 @@ function renderHome(now) {
   const c = cls();
   const name = (settings.profile && settings.profile.name || "").trim();
   const hdr = `<div class="hdr">
-      <button class="avatar" data-go="settings" aria-label="Профиль">${avatarHtml(c)}</button>
+      <button class="avatar" data-go="profile" aria-label="Профиль">${avatarHtml(c)}</button>
       <div class="hello"><b>Привет${name ? ", " + esc(name) : c ? ", " + esc(c.name) : ""}!</b><small>${longDate(now)}${name && c ? " · " + esc(c.name) : ""}</small></div>
       <button class="rbtn" data-go="settings" aria-label="Настройки"><span class="menu-ic"><i></i><i></i><i></i></span></button>
     </div>`;
@@ -183,8 +183,8 @@ function renderHome(now) {
           <div class="ls-subj">Выбери свой класс</div>
           <div class="ls-note">${esc(settings.school)}</div>
         </div>
-        <div class="actions"><button class="act accent" data-go="settings">${ic("ui_school")}Выбрать класс</button>
-        <button class="act brown" data-go="settings">${ic("ui_link")}Другая школа</button></div>
+        <div class="actions"><button class="act accent" data-go="profile">${ic("ui_school")}Выбрать класс</button>
+        <button class="act brown" data-go="profile">${ic("ui_link")}Другая школа</button></div>
       </div>`;
     return;
   }
@@ -297,7 +297,7 @@ function renderWeek(now) {
       return `<div><div class="wd">${DAY_SHORT[d.getDay()]}</div><button class="dtile ${c}" data-d="${ds}" aria-label="${longDate(d)}">${d.getDate()}</button></div>`;
     }).join("")}</div>
     <div class="sechdr">${ic("ui_calendar")}<span>${longDate(sel)}</span>
-      <button class="rbtn" data-go="settings" aria-label="Группы и настройки">${ic("ui_filter")}</button></div>
+      <button class="rbtn" data-go="profile" aria-label="Мои группы">${ic("ui_filter")}</button></div>
     <ul class="items">${day.length ? day.map((l) => item(l, now)).join("") : `<li class="empty">Уроков нет</li>`}</ul>`;
   el.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { selectedDate = b.dataset.d; render(); }));
   el.querySelectorAll("[data-week]").forEach((b) => (b.onclick = () => { weekOffset = Number(b.dataset.week); selectedDate = null; render(); }));
@@ -397,10 +397,10 @@ function renderRegular(now) {
 
 // ---------- навигация и отрисовка ----------
 function go(v) {
-  if (!settings.classId && ["week", "changes", "regular"].includes(v)) v = "settings";
+  if (!settings.classId && ["week", "changes", "regular"].includes(v)) v = "profile";
   view = v;
-  store.set("view", v === "settings" ? "home" : v);
-  if (v === "settings") openSettings();
+  store.set("view", v === "settings" || v === "profile" ? "home" : v);
+  if (v === "settings" || v === "profile") openSettings();
   if (v === "changes" && changesScope === "school") loadSchoolChanges(false);
   render();
   window.scrollTo({ top: 0 });
@@ -554,8 +554,13 @@ async function switchSchool(host, classId) {
 }
 
 function fillProfile() {
-  $("#profName").value = (settings.profile && settings.profile.name) || "";
-  $("#profAvatar").innerHTML = avatarHtml(cls());
+  const c = cls();
+  const name = (settings.profile && settings.profile.name) || "";
+  $("#profName").value = name;
+  $("#profAvatar").innerHTML = avatarHtml(c);
+  $("#rowAvatar").innerHTML = avatarHtml(c);
+  $("#rowName").textContent = name || "Профиль";
+  $("#rowSub").textContent = [c && c.name, settings.school.replace(".edupage.org", "")].filter(Boolean).join(" · ");
 }
 
 function openSettings() {
@@ -698,8 +703,8 @@ async function refresh(force) {
     toast(native ? "Не удалось связаться с EduPage" : "Не удалось загрузить расписание");
   } finally {
     busy = false;
-    if (view !== "settings") render();
-    else { fillClasses(); fillGroups(); }
+    if (view !== "settings" && view !== "profile") render();
+    else { fillClasses(); fillGroups(); fillProfile(); }
   }
 }
 
@@ -721,10 +726,11 @@ async function start() {
   }
   render();
   await refresh(false);
-  if (!settings.classId) go("settings");
+  if (!settings.classId) go("profile");
   else if (native) { saveSettings(); if (!store.get("widgetBgPushed2", false)) { await pushWidgetBackground(); store.set("widgetBgPushed2", true); } }
-  setInterval(() => { if (view !== "settings") refresh(false); }, 60e3);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && view !== "settings") refresh(false); });
+  const busyView = () => view === "settings" || view === "profile";
+  setInterval(() => { if (!busyView()) refresh(false); }, 60e3);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !busyView()) refresh(false); });
   if ("serviceWorker" in navigator && !native && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 start();

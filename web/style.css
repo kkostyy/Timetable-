@@ -266,3 +266,18 @@ select option { color: #000; }
 
 @media (max-width: 360px) { .big { font-size: 32px; } .title { font-size: 30px; } .tabbar button { width: 48px; height: 48px; } }
 @media (prefers-reduced-motion: reduce) { .view { animation: none; } .rbtn.spin svg { animation: none; } }
+
+/* ---------- экран профиля ---------- */
+.prof-hero { align-items: center; text-align: center; gap: 14px; padding: 22px 16px; }
+.prof-pic { position: relative; }
+.avatar.big { width: 112px; height: 112px; font-size: 36px; box-shadow: 0 0 0 4px var(--card2); }
+.prof-cam { position: absolute; right: -4px; bottom: -4px; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; cursor: pointer; box-shadow: 0 0 0 4px var(--card); }
+.prof-cam svg { width: 20px; height: 20px; }
+.prof-name { width: 100%; text-align: left; }
+.prof-name input { font: inherit; font-size: 17px; font-weight: 700; color: var(--text); background: var(--card2); border: 0; border-radius: 14px; padding: 12px 14px; min-height: 48px; text-align: center; }
+.prof-row { flex-direction: row; align-items: center; gap: 14px; text-align: left; width: 100%; color: var(--text); }
+.prof-row .avatar { width: 56px; height: 56px; }
+.prof-row-t { flex: 1; min-width: 0; }
+.prof-row-t b { display: block; font-size: 17px; font-weight: 800; }
+.prof-row-t small { font-size: 13px; color: var(--muted); font-weight: 600; }
+.prof-row > svg { color: var(--muted); }
