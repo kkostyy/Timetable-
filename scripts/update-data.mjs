@@ -12,7 +12,8 @@ const hosts = [...new Set(
 )];
 
 const transport = async (url, body) => {
-  for (let i = 0; i < 3; i++) {
+  const waits = [5000, 15000, 30000];
+  for (let i = 0; i <= waits.length; i++) {
     try {
       const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json; charset=utf-8" }, body });
       const text = await r.text();
@@ -21,7 +22,7 @@ const transport = async (url, body) => {
     } catch (e) {
       console.error("  сеть:", e.message, e.cause ? `(${e.cause.code || ""} ${e.cause.message || e.cause})` : "");
     }
-    await new Promise((res) => setTimeout(res, 2000 * (i + 1)));
+    if (i < waits.length) await new Promise((res) => setTimeout(res, waits[i]));
   }
   throw new Error("EduPage не отвечает: " + url);
 };
