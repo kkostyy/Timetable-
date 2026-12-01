@@ -1,0 +1,79 @@
+name: Uroki
+options:
+  bundleIdPrefix: ee.mreal
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+targets:
+  Uroki:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+      - path: ../web
+        type: folder
+        buildPhase: resources
+        excludes:
+          - "data/**"
+          - "sw.js"
+    entitlements:
+      path: App/Uroki.entitlements
+      properties:
+        com.apple.security.application-groups: [group.ee.mreal.uroki]
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Уроки
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [ee.mreal.uroki.refresh]
+        NSPhotoLibraryUsageDescription: Чтобы поставить своё фото на карточку и виджет.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ee.mreal.uroki
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+    dependencies:
+      - target: UrokiWidget
+        embed: true
+  UrokiWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget
+      - Shared
+      - path: ../web/icons.json
+        buildPhase: resources
+      - path: ../web/dict.json
+        buildPhase: resources
+    entitlements:
+      path: Widget/UrokiWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.ee.mreal.uroki]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Уроки
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ee.mreal.uroki.widget
+        TARGETED_DEVICE_FAMILY: "1"

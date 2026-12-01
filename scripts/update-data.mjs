@@ -26,6 +26,28 @@ const transport = async (url, body) => {
   throw new Error("EduPage не отвечает: " + url);
 };
 
+// Если EduPage временно не отвечает — берём прошлые данные с уже опубликованного сайта
+const PREVIOUS = process.env.PREVIOUS_SITE || "";
+async function restorePrevious(host) {
+  if (!PREVIOUS) return 0;
+  try {
+    const get = async (p) => { const r = await fetch(`${PREVIOUS}/data/${host}/${p}`); if (!r.ok) throw new Error(r.status); return r.text(); };
+    const dir = path.join(out, "data", host);
+    fs.mkdirSync(path.join(dir, "cur"), { recursive: true });
+    const baseText = await get("base.json");
+    fs.writeFileSync(path.join(dir, "base.json"), baseText);
+    let n = 0;
+    for (const c of JSON.parse(baseText).classes) {
+      try { fs.writeFileSync(path.join(dir, "cur", c.id + ".json"), await get(`cur/${encodeURIComponent(c.id)}.json`)); n++; } catch {}
+    }
+    console.log(`${host}: EduPage недоступен, взяты прошлые данные (${n} классов)`);
+    return n;
+  } catch (e) {
+    console.error(host, "прошлых данных нет:", e.message);
+    return 0;
+  }
+}
+
 let total = 0;
 const index = [];
 for (const host of hosts) {
@@ -50,6 +72,8 @@ for (const host of hosts) {
     console.log(`${host}: ${ok}/${base.classes.length} классов, расписание «${base.ttName}»`);
   } catch (e) {
     console.error(host, "ошибка:", e.message);
+    const n = await restorePrevious(host);
+    if (n) { total += n; index.push({ host, classes: n, updated: null }); }
   }
 }
 fs.mkdirSync(path.join(out, "data"), { recursive: true });

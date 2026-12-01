@@ -37,7 +37,9 @@ jobs:
         run: |
           mkdir -p _site
           cp -r web/* _site/
-          node --dns-result-order=ipv4first scripts/update-data.mjs _site
+          node --dns-result-order=ipv4first --no-network-family-autoselection scripts/update-data.mjs _site
+        env:
+          PREVIOUS_SITE: https://kkostyy.github.io/Timetable-
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
