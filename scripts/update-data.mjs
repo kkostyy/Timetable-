@@ -15,8 +15,12 @@ const transport = async (url, body) => {
   for (let i = 0; i < 3; i++) {
     try {
       const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json; charset=utf-8" }, body });
-      if (r.ok) return await r.text();
-    } catch (e) {}
+      const text = await r.text();
+      if (r.ok && text.startsWith("{")) return text;
+      console.error(`  ${r.status} ${url.split("?")[1]} → ${text.slice(0, 160).replace(/\s+/g, " ")}`);
+    } catch (e) {
+      console.error("  сеть:", e.message);
+    }
     await new Promise((res) => setTimeout(res, 2000 * (i + 1)));
   }
   throw new Error("EduPage не отвечает: " + url);
