@@ -41,6 +41,9 @@ const writeJSON = (n, o) => fm.writeString(P(n), JSON.stringify(o));
 
 const settings = Object.assign({ school: "mreal.edupage.org", lang: "ru", showBreaks: true, hide: ["uussisserändaja"], theme: "coffee", groups: {} }, readJSON("settings.json", {}));
 const saveSettings = () => writeJSON("settings.json", settings);
+// Прозрачный/тонированный экран Домой: iOS убирает фон и заливки, поэтому рисуем только линии и текст
+const PARAM = String(args.widgetParameter || "");
+const CLEAR = !!settings.clear || /clear|прозр/i.test(PARAM);
 const KEY = () => settings.school.replace(".edupage.org", "").replace(/\W/g, "_");
 
 // ================= ЦВЕТА =================
@@ -243,6 +246,7 @@ function widgetSize(family) {
   return big ? [364, 170] : [338, 158];
 }
 function backgroundImage(family) {
+  if (CLEAR) return null;
   const photo = fm.fileExists(P("photo.jpg")) ? fm.readImage(P("photo.jpg")) : null;
   if (!photo) return null;
   const [w, h] = widgetSize(family);
@@ -267,11 +271,17 @@ function txt(stack, s, size, color, weight = "bold", lines = 1) {
   return t;
 }
 function chip(stack, s, bg, fg) {
+  if (CLEAR) { txt(stack, s, 10, fg === bg ? fg : theme().text, "semibold"); return; }
   const c = stack.addStack();
   c.backgroundColor = bg; c.cornerRadius = 7; c.setPadding(2, 7, 2, 7);
   txt(c, s, 9, fg, "bold");
 }
 function tile(stack, st, T, size) {
+  if (CLEAR) {
+    const im = stack.addImage(iconImage(st.lesson.icon, T.text, Math.round(size * 0.7)));
+    im.imageSize = new Size(size * 0.7, size * 0.7);
+    return;
+  }
   const t = stack.addStack();
   t.size = new Size(size, size);
   t.cornerRadius = size * 0.32;
@@ -294,8 +304,11 @@ function mainBlock(w, st, T, big, now) {
   txt(col, l.subject, big ? 16 : 14, T.text, "heavy", 2);
   col.addSpacer(3);
   const chips = col.addStack();
-  if (l.room) { chip(chips, `каб. ${l.room}`, T.card2, T.text); chips.addSpacer(4); }
-  if (l.changed) chip(chips, "замена", T.accent, T.onAccent);
+  if (CLEAR) txt(chips, [l.room && `каб. ${l.room}`, l.changed && "замена"].filter(Boolean).join(" · "), 10, T.muted, "semibold");
+  else {
+    if (l.room) { chip(chips, `каб. ${l.room}`, T.card2, T.text); chips.addSpacer(4); }
+    if (l.changed) chip(chips, "замена", T.accent, T.onAccent);
+  }
   w.addSpacer();
   txt(w, `${l.startText} – ${l.endText}`, big ? 30 : 24, T.text, "heavy");
   const per = l.isBreak ? "" : ` · ${l.period}-й урок`;
@@ -305,16 +318,15 @@ function mainBlock(w, st, T, big, now) {
 function nextPanel(stack, st, T, count) {
   const p = stack.addStack();
   p.layoutVertically();
-  p.backgroundColor = T.card2;
-  p.cornerRadius = 16;
-  p.setPadding(10, 10, 10, 10);
+  if (!CLEAR) { p.backgroundColor = T.card2; p.cornerRadius = 16; p.setPadding(10, 10, 10, 10); }
+  else p.setPadding(2, 6, 2, 0);
   txt(p, "ДАЛЬШЕ", 9, T.muted, "heavy");
   p.addSpacer(6);
   if (!st.rest.length) txt(p, "Это последний урок", 11, T.text, "bold", 2);
   st.rest.slice(0, count).forEach((n, i) => {
     const r = p.addStack();
     r.topAlignContent();
-    const im = r.addImage(iconImage(n.icon, T.accent, 14));
+    const im = r.addImage(iconImage(n.icon, CLEAR ? T.text : T.accent, 14));
     im.imageSize = new Size(14, 14);
     r.addSpacer(6);
     const c = r.addStack();
@@ -330,6 +342,7 @@ function nextPanel(stack, st, T, count) {
 function messageWidget(T, family, title, sub) {
   const w = new ListWidget();
   w.backgroundColor = T.card;
+  if (CLEAR) w.backgroundColor = new Color("#000000", 0);
   const bg = backgroundImage(family); if (bg) w.backgroundImage = bg;
   w.setPadding(16, 16, 16, 16);
   txt(w, title, 15, T.text, "heavy", 3);
@@ -340,7 +353,7 @@ function messageWidget(T, family, title, sub) {
 
 function buildWidget(st, T, family, now) {
   const w = new ListWidget();
-  w.backgroundColor = T.card;
+  w.backgroundColor = CLEAR ? new Color("#000000", 0) : T.card;
   const bg = backgroundImage(family); if (bg) w.backgroundImage = bg;
   w.url = `https://${settings.school}/timetable/`;
   if (family === "small") {
@@ -392,7 +405,7 @@ async function render(family, force) {
   const T = theme();
   let base;
   try { base = await loadBase(false); } catch (e) { return messageWidget(T, family, "Нет связи с EduPage", "Проверь интернет. Виджет попробует снова."); }
-  const want = (args.widgetParameter || "").trim().toLowerCase().replace(/\s+/g, "");
+  const want = PARAM.replace(/clear|прозрачн\S*/gi, "").trim().toLowerCase().replace(/\s+/g, "");
   const cls = (want && base.classes.find((c) => c.name.toLowerCase().replace(/\s+/g, "") === want)) || base.classes.find((c) => c.id === settings.classId);
   if (!cls) return messageWidget(T, family, "Выбери класс", "Открой скрипт в Scriptable → «Класс и группы»");
   let cur;
@@ -417,6 +430,7 @@ async function menu() {
   while (true) {
     const i = await pick("Уроки", `Школа: ${settings.school}${settings.className ? "\nКласс: " + settings.className : ""}`, [
       "Класс и группы", "Школа (ссылка EduPage)", "Тема", "Фото фона", "Убрать фото",
+      settings.clear ? "Стиль: обычный (цвета и фото)" : "Стиль: прозрачный экран Домой",
       "Предпросмотр: средний", "Предпросмотр: маленький", "Предпросмотр: большой", "Обновить сейчас",
     ]);
     if (i < 0) return;
@@ -460,12 +474,19 @@ async function menu() {
         fm.writeImage(P("photo.jpg"), img);
       } else if (i === 4) {
         if (fm.fileExists(P("photo.jpg"))) fm.remove(P("photo.jpg"));
-      } else if (i >= 5 && i <= 7) {
-        const fam = ["medium", "small", "large"][i - 5];
+      } else if (i === 5) {
+        settings.clear = !settings.clear;
+        saveSettings();
+        const a = new Alert();
+        a.title = settings.clear ? "Прозрачный стиль включён" : "Обычный стиль включён";
+        a.message = settings.clear ? "Без заливок и фото — для прозрачного/тонированного экрана Домой. Перезапусти скрипт, чтобы предпросмотр был в новом стиле." : "Цвета темы и фото снова показываются.";
+        a.addAction("OK"); await a.present();
+      } else if (i >= 6 && i <= 8) {
+        const fam = ["medium", "small", "large"][i - 6];
         const w = await render(fam, false);
         if (fam === "small") await w.presentSmall(); else if (fam === "large") await w.presentLarge(); else await w.presentMedium();
         return;
-      } else if (i === 8) {
+      } else if (i === 9) {
         await loadBase(true);
         const base = await loadBase(false);
         const cls = base.classes.find((c) => c.id === settings.classId);
