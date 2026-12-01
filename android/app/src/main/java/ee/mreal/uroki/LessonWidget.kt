@@ -93,9 +93,13 @@ class LessonWidget : AppWidgetProvider() {
                 fun load(ctx: Context): Data {
                     val repo = Repo(ctx)
                     val id = repo.classId ?: return Data(repo, null, "Выбери класс" to "Открой приложение «Уроки» и выбери класс", "")
-                    val base = repo.base() ?: return Data(repo, null, "Нет связи с EduPage" to "Расписание загрузится, когда появится интернет", "")
-                    val cur = repo.cachedCurrent(id) ?: repo.current(id)
-                        ?: return Data(repo, null, "Загружаю расписание…" to "Нужен интернет", "")
+                    // Это главный поток: в сеть отсюда нельзя. Нет сохранённых данных — фоновая загрузка.
+                    val base = repo.cachedBase()
+                    val cur = repo.cachedCurrent(id)
+                    if (base == null || cur == null) {
+                        UpdateWorker.runNow(ctx)
+                        return Data(repo, null, "Загружаю расписание…" to "Нужен интернет, обновится само", "")
+                    }
                     val st = repo.state(repo.lessons(base, id, cur.items))
                     val name = repo.settings.optString("className")
                     return if (st == null) Data(repo, null, "Уроков пока нет" to "На ближайшие две недели в расписании пусто", name)
@@ -209,7 +213,7 @@ class LessonWidget : AppWidgetProvider() {
         private fun scheduleTick(ctx: Context) {
             val repo = Repo(ctx)
             val id = repo.classId ?: return
-            val base = repo.base() ?: return
+            val base = repo.cachedBase() ?: return
             val cur = repo.cachedCurrent(id) ?: return
             val st = repo.state(repo.lessons(base, id, cur.items)) ?: return
             val at = if (st.now) st.lesson.end else st.lesson.start

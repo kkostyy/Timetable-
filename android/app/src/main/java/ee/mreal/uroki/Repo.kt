@@ -112,6 +112,9 @@ class Repo(private val ctx: Context) {
     }
 
     // ---------- справочник ----------
+    /** Только сохранённый справочник, без сети (для виджета в главном потоке). */
+    fun cachedBase(): JSONObject? = read("base_$key.json")
+
     fun base(force: Boolean = false): JSONObject? {
         val cached = read("base_$key.json")
         val fresh = cached != null && System.currentTimeMillis() - cached.optLong("fetched") < 24 * 3600_000L

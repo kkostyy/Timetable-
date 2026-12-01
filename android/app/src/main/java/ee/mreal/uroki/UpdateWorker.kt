@@ -81,6 +81,7 @@ class UpdateWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params)
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         UpdateWorker.schedule(ctx)
         LessonWidget.updateAll(ctx)
     }
