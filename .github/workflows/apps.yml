@@ -6,6 +6,11 @@ on:
     tags: ["v*"]
     paths: ["web/**", "android/**", "ios/**", "scriptable/**", ".github/workflows/apps.yml"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Версия для релиза (например v1.0.0). Пусто — только сборка"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -82,7 +87,7 @@ jobs:
           path: Uroki.ipa
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.version != ''
     needs: [android, ios]
     runs-on: ubuntu-latest
     steps:
@@ -95,7 +100,9 @@ jobs:
         run: node scripts/build-scriptable.mjs && cp scriptable/Uroki.js dist/Uroki-Scriptable.js
       - uses: softprops/action-gh-release@v2
         with:
-          name: Уроки ${{ github.ref_name }}
+          tag_name: ${{ inputs.version || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: Уроки ${{ inputs.version || github.ref_name }}
           files: |
             dist/Uroki.apk
             dist/Uroki.ipa
