@@ -3,7 +3,7 @@ import {
   changeKey, ymd, addDays, mondayOf, atTime, DAY_SHORT, DAY_FULL, pad, DEFAULT_OPTIONS,
   DEFAULT_SCHOOL, parseEduLink,
 } from "./core.js";
-import { PRESETS, resolveTheme, applyTheme, cardCanvas } from "./theme.js";
+import { PRESETS, resolveTheme, applyTheme } from "./theme.js";
 
 const CHECK_MIN = 30;
 const $ = (s, r = document) => r.querySelector(s);
@@ -163,16 +163,20 @@ function renderHome(now) {
   const hdr = `<div class="hdr">
       <div class="avatar">${esc(initials)}</div>
       <div class="hello"><b>Привет${c ? ", " + esc(c.name) : ""}!</b><small>${longDate(now)}</small></div>
-      <button class="rbtn" data-go="settings" aria-label="Настройки">${ic("ui_dots")}</button>
+      <button class="rbtn" data-go="settings" aria-label="Настройки"><span class="menu-ic"><i></i><i></i><i></i></span></button>
     </div>`;
   if (!c) {
     el.innerHTML = hdr + `
-      <div class="lcard" style="background-image:url(${cardBgUrl})">
-        <div class="lc-top"><div class="lc-subj">Выбери свой класс</div></div>
-        <div class="lc-bot"><div>${esc(settings.school)}<small>школа</small></div></div>
-      </div>
-      <div class="actions"><button class="act accent" data-go="settings">${ic("ui_school")}Выбрать класс</button>
-      <button class="act brown" data-go="settings">${ic("ui_link")}Другая школа</button></div>`;
+      <div class="hold">
+        <div class="lesson${cardBgUrl ? " photo" : ""}"${cardBgUrl ? ` style="background-image:url(${cardBgUrl})"` : ""}>
+          <div class="ls-art">${ic("ui_school")}</div>
+          <div class="ls-top"><span class="ls-status">Начнём</span></div>
+          <div class="ls-subj">Выбери свой класс</div>
+          <div class="ls-note">${esc(settings.school)}</div>
+        </div>
+        <div class="actions"><button class="act accent" data-go="settings">${ic("ui_school")}Выбрать класс</button>
+        <button class="act brown" data-go="settings">${ic("ui_link")}Другая школа</button></div>
+      </div>`;
     return;
   }
   const lessons = lessonsNow();
@@ -183,16 +187,38 @@ function renderHome(now) {
   const pct = todayL.length ? Math.round((passed / todayL.length) * 100) : 0;
   const changes = lessons.filter((l) => (l.changed || l.removed) && l.date >= today).length;
 
-  let label = "Расписание", bigHtml = "—", tag = "", subj = "Уроков пока нет", mid = "", botL = c.name, botR = "";
+  let label = "Расписание", bigHtml = "—";
+  let card = `<div class="ls-art">${ic("ui_calendar")}</div><div class="ls-top"><span class="ls-status">Свободно</span></div>
+    <div class="ls-subj">Уроков пока нет</div><div class="ls-note">На ближайшие две недели в расписании пусто</div>`;
   if (st) {
     const l = st.lesson;
+    const isNow = st.mode === "now";
     const left = Math.max(0, Math.ceil((l.end - now) / 60e3));
-    label = st.mode === "now" ? `Сейчас идёт · ещё ${left} мин` : `${l.isBreak ? "Дальше" : "Следующий урок"} · ${dayLabel(l.date, now).toLowerCase()}`;
+    const until = Math.max(0, Math.ceil((l.start - now) / 60e3));
+    label = isNow ? `Сейчас идёт · ещё ${left} мин` : `${l.isBreak ? "Дальше" : "Следующий урок"} · ${dayLabel(l.date, now).toLowerCase()}`;
     bigHtml = `${l.startText}<small> – ${l.endText}</small>`;
-    tag = l.changed ? `<span class="lc-tag">замена</span>` : st.mode === "now" ? `<span class="lc-tag">сейчас</span>` : "";
-    subj = l.subject;
-    mid = `<span>${esc(l.room ? "каб " + l.room : "—")}</span><span>••••</span><span>${l.isBreak ? "" : esc(l.period) + " урок"}</span>`;
-    botR = `${l.startText}–${l.endText}`;
+    const pctL = isNow ? Math.min(100, Math.max(0, ((now - l.start) / (l.end - l.start)) * 100)) : 0;
+    const when = isNow ? `ещё ${left} мин`
+      : l.date === ymd(now) ? (until < 60 ? `через ${until} мин` : `через ${Math.floor(until / 60)} ч ${until % 60} мин`)
+      : dayLabel(l.date, now).toLowerCase();
+    card = `
+      <div class="ls-art">${ic(l.icon)}</div>
+      <div class="ls-top">
+        <span class="ls-status ${isNow ? "on" : ""}">${isNow ? "Сейчас" : l.isBreak ? "Дальше" : "Следующий"}</span>
+        ${l.changed ? `<span class="ls-chg">замена</span>` : ""}
+        <span class="ls-num">${l.isBreak ? "" : esc(l.period) + " урок"}</span>
+      </div>
+      <div class="ls-mid">
+        <div class="ls-subj">${esc(l.subject)}</div>
+        ${l.room ? `<div class="ls-room"><small>кабинет</small><b>${esc(l.room)}</b></div>` : ""}
+      </div>
+      ${l.groups.length ? `<div class="ls-note">${esc(l.groups.join(", "))}</div>` : ""}
+      <div class="ls-line">
+        <b>${l.startText}</b>
+        <div class="ls-bar"><i style="width:${pctL}%"></i><u style="left:${pctL}%"></u></div>
+        <b>${l.endText}</b>
+      </div>
+      <div class="ls-when">${when}</div>`;
   }
   const next = st ? st.rest.find((x) => !x.isBreak) || st.rest[0] : null;
   el.innerHTML = hdr + `
@@ -201,14 +227,12 @@ function renderHome(now) {
       <div class="bal"><div class="coin">${ic(st ? st.lesson.icon : "book")}</div><div class="big">${bigHtml}</div>
         <button class="rbtn" id="refreshBtn" aria-label="Обновить">${ic("ui_refresh")}</button></div>
     </div>
-    <div class="lcard" style="background-image:url(${cardBgUrl})">
-      <div class="lc-top"><div class="lc-subj">${esc(subj)}</div>${tag}</div>
-      <div class="lc-mid">${mid}</div>
-      <div class="lc-bot"><div><small>класс</small>${esc(botL)}</div><div><small>время</small>${esc(botR)}</div></div>
-    </div>
-    <div class="actions">
-      <button class="act accent" data-go="week">${ic("ui_calendar")}Неделя</button>
-      <button class="act brown" data-go="changes">${ic("ui_swap")}Замены${changes ? ` <span class="n">${changes}</span>` : ""}</button>
+    <div class="hold">
+      <div class="lesson${cardBgUrl ? " photo" : ""}"${cardBgUrl ? ` style="background-image:url(${cardBgUrl})"` : ""}>${card}</div>
+      <div class="actions">
+        <button class="act accent" data-go="week">${ic("ui_calendar")}Неделя</button>
+        <button class="act brown" data-go="changes">${ic("ui_swap")}Замены${changes ? ` <span class="n">${changes}</span>` : ""}</button>
+      </div>
     </div>
     <div class="tiles">
       <div class="tile dark">
@@ -246,7 +270,7 @@ function renderWeek(now) {
   const marks = new Set(lessons.filter((l) => l.changed || l.removed).map((l) => l.date));
   const sel = atTime(selectedDate, "00:00");
   const day = lessons.filter((l) => l.date === selectedDate);
-  el.innerHTML = topbar(`<button class="rbtn" data-go="settings" aria-label="Настройки">${ic("ui_dots")}</button>`) + `
+  el.innerHTML = topbar(`<button class="rbtn" data-go="settings" aria-label="Настройки"><span class="menu-ic"><i></i><i></i><i></i></span></button>`) + `
     <h1 class="title">Расписание<br>недели</h1>
     <div class="pills">
       <button class="pill ${weekOffset === 0 ? "white" : "brown"}" data-week="0">Эта неделя</button>
@@ -551,8 +575,7 @@ function resizeTo(img, max) {
   return c;
 }
 async function updateCardBg() {
-  const bg = store.get("bg", null);
-  cardBgUrl = bg || cardCanvas(theme, 900, 560).toDataURL("image/jpeg", 0.9);
+  cardBgUrl = store.get("bg", null);
 }
 
 // Картинки фона для виджетов на телефоне (фото, затемнённое под текст, или цвет карточки темы)

@@ -52,37 +52,13 @@ export function applyTheme(t) {
     r.setProperty("--" + k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase()), t[k]);
   }
   r.setProperty("--ink", hexToRgb(t.text).join(","));
+  // тёплое свечение сверху и «стеклянные» круглые кнопки, как в макете
+  r.setProperty("--glow", mix(t.brown, t.bg, t.light ? 0.35 : 0.42));
+  r.setProperty("--glow2", mix(t.brown, t.bg, t.light ? 0.7 : 0.8));
+  r.setProperty("--btn", mix(t.brown, t.bg, t.light ? 0.25 : 0.38));
+  r.setProperty("--btn-ink", t.light ? t.text : "#FFFFFF");
   r.setProperty("--accent-rgb", hexToRgb(t.accent).join(","));
   document.documentElement.dataset.light = t.light ? "1" : "0";
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = t.bg;
-}
-
-// «Металлическая» карточка без фото: переливы из цветов темы
-export function cardCanvas(t, w = 1200, h = 760) {
-  const c = document.createElement("canvas");
-  c.width = w; c.height = h;
-  const x = c.getContext("2d");
-  const g = x.createLinearGradient(0, 0, w, h);
-  g.addColorStop(0, mix(t.brown, "#FFFFFF", 0.35));
-  g.addColorStop(0.35, t.brown);
-  g.addColorStop(0.6, mix(t.accent, t.brown, 0.4));
-  g.addColorStop(1, mix(t.brown, t.card, 0.5));
-  x.fillStyle = g; x.fillRect(0, 0, w, h);
-  // мягкие волны-блики
-  x.globalCompositeOperation = "soft-light";
-  for (let i = 0; i < 6; i++) {
-    const y0 = (h / 6) * i;
-    const gr = x.createLinearGradient(0, y0, w, y0 + h / 3);
-    gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(0.5, "rgba(255,255,255,0.55)"); gr.addColorStop(1, "rgba(255,255,255,0)");
-    x.fillStyle = gr;
-    x.beginPath();
-    x.moveTo(0, y0);
-    x.bezierCurveTo(w * 0.3, y0 - h * 0.25, w * 0.6, y0 + h * 0.35, w, y0 - h * 0.05);
-    x.lineTo(w, y0 + h * 0.12);
-    x.bezierCurveTo(w * 0.6, y0 + h * 0.5, w * 0.3, y0 - h * 0.1, 0, y0 + h * 0.16);
-    x.closePath(); x.fill();
-  }
-  x.globalCompositeOperation = "source-over";
-  return c;
 }
