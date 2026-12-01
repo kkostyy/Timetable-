@@ -37,7 +37,7 @@ jobs:
         run: |
           mkdir -p _site
           cp -r web/* _site/
-          node scripts/update-data.mjs _site
+          node --dns-result-order=ipv4first scripts/update-data.mjs _site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
