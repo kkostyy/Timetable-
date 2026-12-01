@@ -27,7 +27,7 @@
       </LinearLayout>
     </LinearLayout>
   </LinearLayout>
-  <View android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" android:minHeight="4dp"/>
+  <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" android:minHeight="4dp"/>
   <TextView android:id="@+id/time" android:layout_width="wrap_content" android:layout_height="wrap_content"
     android:textSize="26sp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end"
     android:fontFamily="sans-serif" android:textStyle="bold" 
@@ -41,7 +41,7 @@
     android:fontFamily="sans-serif" 
      android:letterSpacing="0.15" android:layout_marginTop="3dp"/>
   </LinearLayout>
-  <View android:layout_width="10dp" android:layout_height="1dp"/>
+  <FrameLayout android:layout_width="10dp" android:layout_height="1dp"/>
   <LinearLayout android:id="@+id/panel" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.85" android:orientation="vertical"
       android:background="@drawable/panel_bg" android:padding="10dp">
     <TextView android:id="@+id/nextLabel" android:layout_width="wrap_content" android:layout_height="wrap_content"

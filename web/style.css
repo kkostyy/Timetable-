@@ -41,8 +41,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 svg[data-i], .ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
 #app { max-width: 480px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 112px); }
-.view { display: flex; flex-direction: column; gap: 16px; animation: in .25s ease; }
-@keyframes in { from { opacity: 0; transform: translateY(6px); } }
+.view { display: flex; flex-direction: column; gap: 16px; }
 
 /* ---------- шапка ---------- */
 .hdr { display: flex; align-items: center; gap: 12px; }
@@ -90,7 +89,7 @@ svg[data-i], .ico { width: 22px; height: 22px; fill: none; stroke: currentColor;
 .ls-chg { font-size: 12px; font-weight: 800; padding: 5px 10px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--lk); }
 .ls-num { margin-left: auto; font-size: 12px; font-weight: 800; opacity: .7; }
 .ls-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; }
-.ls-subj { font-size: 26px; font-weight: 800; line-height: 1.05; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.ls-subj { font-size: clamp(20px, 6.4vw, 26px); font-weight: 800; line-height: 1.05; letter-spacing: -.02em; overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }
 .ls-room { margin-top: 10px; }
 .ls-room small { display: block; font-size: 11px; font-weight: 700; opacity: .65; text-transform: uppercase; letter-spacing: .06em; }
 .ls-room b { display: block; font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
@@ -157,7 +156,7 @@ svg[data-i], .ico { width: 22px; height: 22px; fill: none; stroke: currentColor;
 .ring circle { fill: none; stroke-width: 9; stroke-linecap: round; }
 .ring .tr { stroke: rgba(var(--ink), .12); }
 .ring .pr { stroke: var(--accent); transition: stroke-dashoffset .6s ease; }
-.ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 26px; font-weight: 800; }
+.ring b { position: absolute; inset: 0; display: flex; align-items: baseline; justify-content: center; padding-top: 34px; font-size: 26px; font-weight: 800; line-height: 1; }
 .ring b small { font-size: 12px; font-weight: 700; }
 .tile .cap { font-size: 12px; color: var(--muted); font-weight: 600; text-align: center; }
 .tile .cap b { color: var(--text); }
@@ -281,3 +280,56 @@ select option { color: #000; }
 .prof-row-t b { display: block; font-size: 17px; font-weight: 800; }
 .prof-row-t small { font-size: 13px; color: var(--muted); font-weight: 600; }
 .prof-row > svg { color: var(--muted); }
+
+/* ================= АНИМАЦИИ ================= */
+:root { --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+@keyframes pop { 0% { opacity: 0; transform: scale(.85); } 70% { transform: scale(1.04); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes ringIn { from { stroke-dashoffset: var(--c); } }
+@keyframes growX { from { transform: scaleX(0); } }
+@keyframes growY { from { transform: scaleY(0); } }
+@keyframes slideIn { from { opacity: 0; transform: translateX(18px); } }
+@keyframes toastIn { from { opacity: 0; transform: translate(-50%, 24px) scale(.96); } }
+@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 currentColor; } 50% { box-shadow: 0 0 0 4px transparent; } }
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes bounce { 0% { transform: scale(1); } 40% { transform: scale(.86); } 75% { transform: scale(1.08); } 100% { transform: scale(1); } }
+
+/* появление экрана: блоки по очереди */
+.view.anim > * { animation: rise .5s var(--ease) both; animation-delay: calc(var(--i, 0) * 60ms); }
+.view.anim .item { animation: slideIn .45s var(--ease) both; animation-delay: calc(120ms + var(--j, 0) * 40ms); }
+.view.anim .dtile, .view.anim .chip, .view.anim .sw { animation: pop .45s var(--spring) both; animation-delay: calc(80ms + var(--j, 0) * 30ms); }
+.view.anim .dcard { animation: rise .55s var(--ease) both; animation-delay: calc(150ms + var(--j, 0) * 60ms); }
+.view.anim .tile, .view.anim .lesson, .view.anim .act { animation: pop .55s var(--spring) both; animation-delay: calc(140ms + var(--j, 0) * 70ms); }
+
+/* кольца и полосы заполняются */
+.view.anim .ring .pr, .view.anim .ls-ring .pr { animation: ringIn 1.1s var(--ease) .25s both; }
+.view.anim .progress > i { transform-origin: left; animation: growX .9s var(--ease) .3s both; }
+.view.anim .dcard .bars i { transform-origin: bottom; animation: growY .7s var(--ease) both; animation-delay: calc(300ms + var(--k, 0) * 50ms); }
+.ring .pr, .ls-ring .pr { transition: stroke-dashoffset .6s var(--ease); }
+
+/* «Сейчас» мигает точкой */
+.ls-status.on::before, .ls-status::before { animation: blink 1.6s ease-in-out infinite; }
+.badge-dot { animation: pop .4s var(--spring) both, blink 2s ease-in-out 1s infinite; }
+
+/* нажатия */
+button, .pill, .act, .chip, .dtile, .rbtn, .sq, .tile .go, .item, .prof-row, .sw, label.pill {
+  transition: transform .18s var(--ease), background-color .25s ease, color .25s ease, box-shadow .25s ease, opacity .25s ease;
+}
+button:active, .pill:active, .act:active, .chip:active, .dtile:active, .rbtn:active, .sq:active, .tile .go:active, .prof-row:active, .sw:active, label.pill:active { transform: scale(.94); }
+.tabbar button.on svg { animation: bounce .45s var(--spring); }
+.tabbar button { transition: background-color .3s var(--ease), color .3s ease, transform .18s var(--ease); }
+.dtile.sel, .chip.sel { animation: bounce .4s var(--spring); }
+.tile .go:hover { transform: translateX(3px); }
+
+/* тост */
+.toast:not([hidden]) { animation: toastIn .45s var(--spring) both; }
+
+/* смена темы — плавно */
+body, .block, .tile, .lesson, .hold, .tabbar, .item .t52, .dtile, .chip, .pill, .act, .rbtn {
+  transition-property: background-color, color, transform, box-shadow, opacity;
+  transition-duration: .35s, .35s, .18s, .25s, .25s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

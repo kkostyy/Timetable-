@@ -63,6 +63,7 @@ let schoolChanges = null;
 let theme = resolveTheme(settings.theme);
 let webSchools = null;
 let cardBgUrl = null;
+let animateNext = true;   // анимировать следующую отрисовку (переход на экран, смена дня)
 
 const post = () => makePost(native.post, settings.school);
 async function getJSON(url) {
@@ -226,7 +227,7 @@ function renderHome(now) {
           ${l.room ? `<div class="ls-room"><small>кабинет</small><b>${esc(l.room)}</b></div>` : ""}
         </div>
         <div class="ls-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="tr" cx="50" cy="50" r="44"/><circle class="pr" cx="50" cy="50" r="44"
-          stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - frac)}"/></svg><div><b>${ringNum}</b><small>${ringCap}</small></div></div>
+          stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - frac)}"/></svg><div><b${typeof ringNum === "number" ? ` data-count="${ringNum}"` : ""}>${ringNum}</b><small>${ringCap}</small></div></div>
       </div>
       <div class="ls-cells">
         <div><small>начало</small><b>${l.startText}</b></div>
@@ -252,7 +253,7 @@ function renderHome(now) {
       <div class="tile dark">
         <div class="tile-h"><span class="dotic">${ic("ui_calendar")}</span>Уроки<br>сегодня</div>
         <div class="ring"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="42"/><circle class="pr" cx="50" cy="50" r="42"
-          stroke-dasharray="${2 * Math.PI * 42}" stroke-dashoffset="${2 * Math.PI * 42 * (1 - pct / 100)}"/></svg><b>${pct}<small>%</small></b></div>
+          stroke-dasharray="${2 * Math.PI * 42}" stroke-dashoffset="${2 * Math.PI * 42 * (1 - pct / 100)}"/></svg><b><span data-count="${pct}">${pct}</span><small>%</small></b></div>
         <div class="cap">${todayL.length ? `Прошло: <b>${passed}/${todayL.length}</b> ${plural(todayL.length, "урока", "уроков", "уроков")}` : "Сегодня уроков нет"}</div>
       </div>
       <div class="tile brown">
@@ -299,8 +300,8 @@ function renderWeek(now) {
     <div class="sechdr">${ic("ui_calendar")}<span>${longDate(sel)}</span>
       <button class="rbtn" data-go="profile" aria-label="Мои группы">${ic("ui_filter")}</button></div>
     <ul class="items">${day.length ? day.map((l) => item(l, now)).join("") : `<li class="empty">Уроков нет</li>`}</ul>`;
-  el.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { selectedDate = b.dataset.d; render(); }));
-  el.querySelectorAll("[data-week]").forEach((b) => (b.onclick = () => { weekOffset = Number(b.dataset.week); selectedDate = null; render(); }));
+  el.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { selectedDate = b.dataset.d; animateNext = true; render(); }));
+  el.querySelectorAll("[data-week]").forEach((b) => (b.onclick = () => { weekOffset = Number(b.dataset.week); selectedDate = null; animateNext = true; render(); }));
   $("[data-today]", el).onclick = () => { weekOffset = 0; selectedDate = null; render(); };
 }
 
@@ -380,7 +381,7 @@ function renderRegular(now) {
       return `<button class="chip ${i === regularDow ? "sel" : ""}" data-dow="${i}">${DAY_SHORT[d.getDay()]}</button>`;
     }).join("")}</div>
     <div><div class="stat-label">Уроков в этот день · без замен</div>
-      <div class="stat">${n} ${plural(n, "урок", "урока", "уроков")}</div></div>
+      <div class="stat"><span data-count="${n}">${n}</span> ${plural(n, "урок", "урока", "уроков")}</div></div>
     <div class="dayrail">${days.map((i) => {
       const dl = lessons.filter((l) => l.date === ymd(addDays(mon, i)) && !l.isBreak);
       const max = Math.max(...days.map((k) => lessons.filter((l) => l.date === ymd(addDays(mon, k)) && !l.isBreak).length), 1);
@@ -392,11 +393,12 @@ function renderRegular(now) {
     }).join("")}</div>
     <ul class="items">${day.length ? day.map((l) => item(l, null)).join("") : `<li class="empty">Уроков нет</li>`}</ul>
     ${base.ttName ? `<p class="foot">Расписание: ${esc(base.ttName)}</p>` : ""}`;
-  el.querySelectorAll("[data-dow]").forEach((b) => (b.onclick = () => { regularDow = Number(b.dataset.dow); render(); }));
+  el.querySelectorAll("[data-dow]").forEach((b) => (b.onclick = () => { regularDow = Number(b.dataset.dow); animateNext = true; render(); }));
 }
 
 // ---------- навигация и отрисовка ----------
 function go(v) {
+  animateNext = true;
   if (!settings.classId && ["week", "changes", "regular"].includes(v)) v = "profile";
   view = v;
   store.set("view", v === "settings" || v === "profile" ? "home" : v);
@@ -423,6 +425,35 @@ function render() {
   else if (view === "changes") renderChanges(now);
   else if (view === "regular") renderRegular(now);
   hydrate();
+  if (animateNext) { animateNext = false; animateView(document.querySelector(`.view[data-view="${view}"]`)); }
+}
+
+// Анимации: блоки по очереди, числа «досчитываются»
+function animateView(el) {
+  if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  el.classList.remove("anim");
+  void el.offsetWidth;
+  [...el.children].forEach((c, i) => c.style.setProperty("--i", i));
+  for (const sel of [".item", ".dtile", ".chip", ".dcard", ".tile", ".act", ".sw"]) {
+    el.querySelectorAll(sel).forEach((c, j) => c.style.setProperty("--j", j));
+  }
+  el.querySelectorAll(".dcard").forEach((d) => d.querySelectorAll(".bars i").forEach((b, k) => b.style.setProperty("--k", k)));
+  el.querySelectorAll(".ring .pr, .ls-ring .pr").forEach((c) => c.style.setProperty("--c", c.getAttribute("stroke-dasharray")));
+  el.querySelectorAll("[data-count]").forEach((n) => {
+    const to = Number(n.dataset.count);
+    if (!isFinite(to)) return;
+    const t0 = performance.now(), dur = 900;
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / dur);
+      n.textContent = Math.round(to * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    n.textContent = "0";
+    requestAnimationFrame(step);
+  });
+  el.classList.add("anim");
+  clearTimeout(el._animT);
+  el._animT = setTimeout(() => el.classList.remove("anim"), 2200);
 }
 
 // ---------- тост ----------
