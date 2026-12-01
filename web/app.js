@@ -155,14 +155,23 @@ function topbar(right = "") {
   return `<div class="topbar"><button class="rbtn" data-go="home" aria-label="Назад">${ic("ui_back")}</button>${right}</div>`;
 }
 
+// ---------- профиль ----------
+function avatarHtml(c) {
+  const img = store.get("avatar", null);
+  if (img) return `<img src="${img}" alt="">`;
+  const name = (settings.profile && settings.profile.name || "").trim();
+  if (name) return esc(name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase());
+  return esc(c ? c.name.replace(/\s+/g, "").slice(0, 4) : "?");
+}
+
 // ---------- ГЛАВНАЯ ----------
 function renderHome(now) {
   const el = $("#view-home");
   const c = cls();
-  const initials = c ? c.name.replace(/\s+/g, "").slice(0, 4) : "?";
+  const name = (settings.profile && settings.profile.name || "").trim();
   const hdr = `<div class="hdr">
-      <div class="avatar">${esc(initials)}</div>
-      <div class="hello"><b>Привет${c ? ", " + esc(c.name) : ""}!</b><small>${longDate(now)}</small></div>
+      <button class="avatar" data-go="settings" aria-label="Профиль">${avatarHtml(c)}</button>
+      <div class="hello"><b>Привет${name ? ", " + esc(name) : c ? ", " + esc(c.name) : ""}!</b><small>${longDate(now)}${name && c ? " · " + esc(c.name) : ""}</small></div>
       <button class="rbtn" data-go="settings" aria-label="Настройки"><span class="menu-ic"><i></i><i></i><i></i></span></button>
     </div>`;
   if (!c) {
@@ -188,8 +197,8 @@ function renderHome(now) {
   const changes = lessons.filter((l) => (l.changed || l.removed) && l.date >= today).length;
 
   let label = "Расписание", bigHtml = "—";
-  let card = `<div class="ls-art">${ic("ui_calendar")}</div><div class="ls-top"><span class="ls-status">Свободно</span></div>
-    <div class="ls-subj">Уроков пока нет</div><div class="ls-note">На ближайшие две недели в расписании пусто</div>`;
+  let card = `<div class="ls-top"><span class="ls-status">Свободно</span></div>
+    <div class="ls-subj">Уроков пока нет</div><div class="ls-empty">На ближайшие две недели в расписании пусто</div>`;
   if (st) {
     const l = st.lesson;
     const isNow = st.mode === "now";
@@ -197,28 +206,33 @@ function renderHome(now) {
     const until = Math.max(0, Math.ceil((l.start - now) / 60e3));
     label = isNow ? `Сейчас идёт · ещё ${left} мин` : `${l.isBreak ? "Дальше" : "Следующий урок"} · ${dayLabel(l.date, now).toLowerCase()}`;
     bigHtml = `${l.startText}<small> – ${l.endText}</small>`;
-    const pctL = isNow ? Math.min(100, Math.max(0, ((now - l.start) / (l.end - l.start)) * 100)) : 0;
-    const when = isNow ? `ещё ${left} мин`
-      : l.date === ymd(now) ? (until < 60 ? `через ${until} мин` : `через ${Math.floor(until / 60)} ч ${until % 60} мин`)
-      : dayLabel(l.date, now).toLowerCase();
+    const C = 2 * Math.PI * 44;
+    const frac = isNow ? Math.min(1, Math.max(0, (l.end - now) / (l.end - l.start))) : 1;
+    const today = l.date === ymd(now);
+    let ringNum, ringCap;
+    if (isNow) { ringNum = left; ringCap = "мин"; }
+    else if (today && until < 100) { ringNum = until; ringCap = "мин до"; }
+    else if (today) { ringNum = Math.round(until / 60); ringCap = "ч до"; }
+    else { ringNum = l.startText; ringCap = dayLabel(l.date, now).toLowerCase(); }
     card = `
-      <div class="ls-art">${ic(l.icon)}</div>
       <div class="ls-top">
-        <span class="ls-status ${isNow ? "on" : ""}">${isNow ? "Сейчас" : l.isBreak ? "Дальше" : "Следующий"}</span>
+        <span class="ls-status">${isNow ? "Сейчас" : l.isBreak ? "Дальше" : "Следующий"}</span>
         ${l.changed ? `<span class="ls-chg">замена</span>` : ""}
         <span class="ls-num">${l.isBreak ? "" : esc(l.period) + " урок"}</span>
       </div>
-      <div class="ls-mid">
-        <div class="ls-subj">${esc(l.subject)}</div>
-        ${l.room ? `<div class="ls-room"><small>кабинет</small><b>${esc(l.room)}</b></div>` : ""}
+      <div class="ls-body">
+        <div>
+          <div class="ls-subj">${esc(l.subject)}</div>
+          ${l.room ? `<div class="ls-room"><small>кабинет</small><b>${esc(l.room)}</b></div>` : ""}
+        </div>
+        <div class="ls-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="tr" cx="50" cy="50" r="44"/><circle class="pr" cx="50" cy="50" r="44"
+          stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - frac)}"/></svg><div><b>${ringNum}</b><small>${ringCap}</small></div></div>
       </div>
-      ${l.groups.length ? `<div class="ls-note">${esc(l.groups.join(", "))}</div>` : ""}
-      <div class="ls-line">
-        <b>${l.startText}</b>
-        <div class="ls-bar"><i style="width:${pctL}%"></i><u style="left:${pctL}%"></u></div>
-        <b>${l.endText}</b>
-      </div>
-      <div class="ls-when">${when}</div>`;
+      <div class="ls-cells">
+        <div><small>начало</small><b>${l.startText}</b></div>
+        <div><small>конец</small><b>${l.endText}</b></div>
+        <div><small>${l.groups.length ? "группа" : "день"}</small><b>${esc(l.groups.length ? l.groups.join(", ") : dayLabel(l.date, now))}</b></div>
+      </div>`;
   }
   const next = st ? st.rest.find((x) => !x.isBreak) || st.rest[0] : null;
   el.innerHTML = hdr + `
@@ -230,7 +244,7 @@ function renderHome(now) {
     <div class="hold">
       <div class="lesson${cardBgUrl ? " photo" : ""}"${cardBgUrl ? ` style="background-image:url(${cardBgUrl})"` : ""}>${card}</div>
       <div class="actions">
-        <button class="act accent" data-go="week">${ic("ui_calendar")}Неделя</button>
+        <button class="act white" data-go="week">${ic("ui_calendar")}Неделя</button>
         <button class="act brown" data-go="changes">${ic("ui_swap")}Замены${changes ? ` <span class="n">${changes}</span>` : ""}</button>
       </div>
     </div>
@@ -365,8 +379,17 @@ function renderRegular(now) {
       const d = addDays(mon, i);
       return `<button class="chip ${i === regularDow ? "sel" : ""}" data-dow="${i}">${DAY_SHORT[d.getDay()]}</button>`;
     }).join("")}</div>
-    <div><div class="stat-label">${DAY_FULL[addDays(mon, regularDow).getDay()]} · без замен</div>
+    <div><div class="stat-label">Уроков в этот день · без замен</div>
       <div class="stat">${n} ${plural(n, "урок", "урока", "уроков")}</div></div>
+    <div class="dayrail">${days.map((i) => {
+      const dl = lessons.filter((l) => l.date === ymd(addDays(mon, i)) && !l.isBreak);
+      const max = Math.max(...days.map((k) => lessons.filter((l) => l.date === ymd(addDays(mon, k)) && !l.isBreak).length), 1);
+      const bars = dl.map((l) => `<i class="${l.changed ? "hi" : ""}" style="height:${Math.max(18, Math.round(((l.end - l.start) / 60e3 / 100) * 100))}%"></i>`).join("");
+      return `<button class="dcard ${i === regularDow ? "sel" : ""}" data-dow="${i}">
+        <h3>${DAY_FULL[addDays(mon, i).getDay()]}</h3>
+        <div class="cnt">${dl.length} <small>${plural(dl.length, "урок", "урока", "уроков")}</small></div>
+        <div class="bars" style="width:${Math.round((dl.length / max) * 100)}%">${bars}</div></button>`;
+    }).join("")}</div>
     <ul class="items">${day.length ? day.map((l) => item(l, null)).join("") : `<li class="empty">Уроков нет</li>`}</ul>
     ${base.ttName ? `<p class="foot">Расписание: ${esc(base.ttName)}</p>` : ""}`;
   el.querySelectorAll("[data-dow]").forEach((b) => (b.onclick = () => { regularDow = Number(b.dataset.dow); render(); }));
@@ -530,7 +553,13 @@ async function switchSchool(host, classId) {
   toast(`Школа: ${host}`);
 }
 
+function fillProfile() {
+  $("#profName").value = (settings.profile && settings.profile.name) || "";
+  $("#profAvatar").innerHTML = avatarHtml(cls());
+}
+
 function openSettings() {
+  fillProfile();
   fillClasses();
   fillGroups();
   fillThemes();
@@ -562,6 +591,29 @@ $("#langSeg").onclick = (e) => {
 };
 $("#optBreaks").onchange = (e) => { settings.showBreaks = e.target.checked; saveSettings(); };
 $("#optHideNew").onchange = (e) => { settings.hide = e.target.checked ? ["uussisserändaja"] : []; saveSettings(); };
+
+$("#profName").oninput = (e) => {
+  settings.profile = { ...(settings.profile || {}), name: e.target.value.slice(0, 30) };
+  saveSettings();
+  $("#profAvatar").innerHTML = avatarHtml(cls());
+};
+$("#avatarInput").onchange = async (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  try {
+    const url = URL.createObjectURL(f);
+    const img = await loadImage(url);
+    URL.revokeObjectURL(url);
+    const s = Math.min(img.width, img.height);
+    const c = document.createElement("canvas"); c.width = c.height = 256;
+    c.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 256, 256);
+    store.set("avatar", c.toDataURL("image/jpeg", 0.85));
+    fillProfile();
+    toast("Фото профиля сохранено");
+  } catch { toast("Не получилось открыть картинку"); }
+  e.target.value = "";
+};
+$("#avatarRemove").onclick = () => { store.del("avatar"); fillProfile(); };
 
 // ---------- фото / карточка / виджет ----------
 function loadImage(src) {

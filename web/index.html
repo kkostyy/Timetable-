@@ -29,6 +29,19 @@
       <h1 class="title">Настройки</h1>
 
       <div class="block">
+        <div class="block-h"><svg data-i="human"></svg>Профиль</div>
+        <div class="prof">
+          <div class="avatar" id="profAvatar"></div>
+          <label class="field" style="flex:1;min-width:0"><span>Как тебя зовут</span>
+            <input id="profName" type="text" maxlength="30" autocomplete="given-name" placeholder="Имя"></label>
+        </div>
+        <div class="row">
+          <label class="pill white">Фото профиля<input type="file" id="avatarInput" accept="image/*" hidden></label>
+          <button class="pill brown" id="avatarRemove">Убрать</button>
+        </div>
+      </div>
+
+      <div class="block">
         <div class="block-h"><svg data-i="ui_school"></svg>Школа</div>
         <div class="chips" id="schoolList"></div>
         <div class="link-row">
