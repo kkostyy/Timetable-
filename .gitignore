@@ -6,3 +6,4 @@ android/local.properties
 _site/
 web/data/
 .DS_Store
+*.apk
