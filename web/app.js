@@ -4,7 +4,7 @@ import {
   DEFAULT_SCHOOL, parseEduLink, hmText,
 } from "./core.js";
 import { PRESETS, resolveTheme, applyTheme } from "./theme.js";
-import { t, setLang } from "./i18n.js";
+import { t, setLang, translateDom, translateText } from "./i18n.js";
 
 const CHECK_MIN = 30;
 const $ = (s, r = document) => r.querySelector(s);
@@ -532,6 +532,7 @@ function render() {
   else if (view === "regular") renderRegular(now);
   else if (view === "friend") renderFriend(now);
   hydrate();
+  translateDom(document.body);
   if (animateNext) { animateNext = false; animateView(document.querySelector(`.view[data-view="${view}"]`)); }
 }
 
@@ -567,7 +568,7 @@ function animateView(el) {
 let toastT;
 function toast(text, ms = 3500) {
   const t = $("#toast");
-  t.textContent = text;
+  t.textContent = translateText(text);
   t.hidden = false;
   clearTimeout(toastT);
   toastT = setTimeout(() => (t.hidden = true), ms);
@@ -714,6 +715,7 @@ function openSettings() {
   $("#installNote").hidden = !!native;
   $("#footLink").textContent = settings.school;
   $("#footLink").href = `https://${settings.school}/timetable/`;
+  translateDom(document.body);
 }
 
 $("#classSel").onchange = async (e) => {
@@ -728,6 +730,8 @@ $("#langSeg").onclick = (e) => {
   const v = e.target.dataset && e.target.dataset.v;
   if (!v) return;
   settings.lang = v; saveSettings(); setLang(v);
+  location.reload();
+  return;
   $("#langSeg").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
   schoolChanges = null;
   fillGroups();

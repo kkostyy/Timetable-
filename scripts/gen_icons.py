@@ -154,6 +154,14 @@ MAP = [
     ["исследоват", "science"], ["uurimistoo", "science"], ["дорожн", "traffic"], ["liiklus", "traffic"],
     ["таллинн", "city"], ["kodulinn", "city"], ["помощь", "help"], ["opiabi", "help"],
     ["цифров", "computer"], ["digioskus", "computer"], ["it ", "computer"], ["самостоят", "book"], ["практик", "tech"],
+    ["lunch", "lunch"], ["break", "break"], ["choir", "choir"], ["club", "club"], ["estonian", "estonian"], ["russian", "russian"],
+    ["english", "english"], ["german", "german"], ["literature", "literature"], ["business maths", "chart"], ["plane geometry", "geometry"],
+    ["maths", "math"], ["history", "history"], ["social", "society"], ["family", "family"], ["human", "human"], ["swimming", "swim"],
+    ["pe", "pe"], ["training", "stopwatch"], ["sport", "stopwatch"], ["physics", "physics"], ["chemistry", "chemistry"],
+    ["biology", "biology"], ["geography", "geography"], ["nature", "nature"], ["science", "science"], ["music", "music"],
+    ["programming", "code"], ["computer", "computer"], ["digital", "computer"], ["technology", "tech"], ["crafts", "tech"], ["art", "art"],
+    ["class hour", "bell"], ["speech", "speech"], ["library", "library"], ["financial", "finance"], ["defence", "defense"],
+    ["career", "career"], ["research", "science"], ["traffic", "traffic"], ["hometown", "city"], ["support", "help"],
     ["специалист", "group"], ["tugispetsialist", "group"], ["продлён", "group"], ["pikapaeva", "group"],
 ]
 

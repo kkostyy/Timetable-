@@ -15,3 +15,157 @@ export function t(key, ...args) {
 export function addStrings(table) {
   for (const l of Object.keys(table)) STR[l] = Object.assign(STR[l] || {}, table[l]);
 }
+
+// ---------- Перевод готовой страницы: русские фразы интерфейса → et / en ----------
+// [ru, et, en]. Названия предметов сюда не входят (у них свой словарь).
+const PHRASES = [
+  ["Нет связи. Показано сохранённое расписание", "Ühendus puudub. Näitan salvestatud tunniplaani", "No connection. Showing saved timetable"],
+  ["На ближайшие две недели в расписании пусто", "Järgmisel kahel nädalal tunde pole", "Nothing in the next two weeks"],
+  ["Скрывать доп. эстонский для новоприбывших", "Peida uussisserändajate lisa-eesti keel", "Hide extra Estonian for newcomers"],
+  ["Подойдёт любая ссылка на расписание EduPage", "Sobib iga EduPage'i tunniplaani link", "Any EduPage timetable link works"],
+  ["Не удалось открыть расписание этой школы", "Selle kooli tunniplaani ei õnnestunud avada", "Couldn't open this school's timetable"],
+  ["Фото поставлено на карточку и виджет", "Pilt pandi kaardile ja vidinale", "Photo set on card and widget"],
+  ["Не получилось обновить фон виджета", "Vidina tausta ei õnnestunud uuendada", "Couldn't update widget background"],
+  ["Загружаю замены всех классов", "Laadin kõigi klasside asendusi", "Loading changes for all classes"],
+  ["Сейчас карточка в цветах темы", "Kaart on praegu teema värvides", "Card uses theme colours now"],
+  ["Не получилось открыть картинку", "Pilti ei õnnestunud avada", "Couldn't open the image"],
+  ["Не удалось загрузить расписание", "Tunniplaani ei õnnestunud laadida", "Couldn't load the timetable"],
+  ["Показывать обед и перемены", "Näita lõunat ja vahetunde", "Show lunch and breaks"],
+  ["Фото поставлено на карточку", "Pilt pandi kaardile", "Photo set on card"],
+  ["Фото на карточке и виджете", "Pilt kaardil ja vidinal", "Photo on card and widget"],
+  ["Обновляются автоматически", "Uuenevad automaatselt", "Updated automatically"],
+  ["Не удалось связаться с", "Ühendus puudub:", "Can't reach"],
+  ["Сейчас стоит твоё фото", "Praegu on sinu pilt", "Your photo is set"],
+  ["Фото профиля сохранено", "Profiilipilt salvestatud", "Profile photo saved"],
+  ["Выбрать фото профиля", "Vali profiilipilt", "Choose profile photo"],
+  ["Ссылка на расписание", "Tunniplaani link", "Timetable link"],
+  ["Обычное расписание", "Tavaline tunniplaan", "Regular timetable"],
+  ["Уроков в этот день", "Tunde sel päeval", "Lessons this day"],
+  ["Сегодня уроков нет", "Täna tunde pole", "No lessons today"],
+  ["Это последний урок", "See on viimane tund", "This is the last lesson"],
+  ["Названия предметов", "Ainete nimed", "Subject names"],
+  ["Сайт пока не скачивает", "Sait ei laadi veel", "The site doesn't fetch yet"],
+  ["Выбери свой класс", "Vali oma klass", "Pick your class"],
+  ["Это не ссылка на", "See ei ole link:", "That's not a link to"],
+  ["Вставь ссылку EduPage", "Kleebi EduPage'i link", "Paste an EduPage link"],
+  ["Уроков пока нет", "Tunde veel pole", "No lessons yet"],
+  ["Следующий урок", "Järgmine tund", "Next lesson"],
+  ["Открыть профиль", "Ava profiil", "Open profile"],
+  ["Открыть неделю", "Ava nädal", "Open week"],
+  ["Как тебя зовут", "Mis su nimi on", "What's your name"],
+  ["Класс и группы", "Klass ja rühmad", "Class & groups"],
+  ["Класс / группа", "Klass / rühm", "Class / group"],
+  ["Как приложение", "Rakendusena", "As an app"],
+  ["Класс сохранён", "Klass salvestatud", "Class saved"],
+  ["Выбрать класс", "Vali klass", "Pick class"],
+  ["Другая школа", "Teine kool", "Another school"],
+  ["Новые замены", "Uued asendused", "New changes"],
+  ["Сейчас идёт", "Praegu käib", "Now on"],
+  ["Выбрать фото", "Vali pilt", "Choose photo"],
+  ["Убрать фото", "Eemalda pilt", "Remove photo"],
+  ["Ошибка сети", "Võrguviga", "Network error"],
+  ["Мои группы", "Minu rühmad", "My groups"],
+  ["Моя группа", "Minu rühm", "My group"],
+  ["Все группы", "Kõik rühmad", "All groups"],
+  ["Эта неделя", "See nädal", "This week"],
+  ["Вся школа", "Kogu kool", "Whole school"],
+  ["Мой класс", "Minu klass", "My class"],
+  ["Замен нет", "Asendusi pole", "No changes"],
+  ["у твоего класса", "sinu klassil", "for your class"],
+  ["Уроков нет", "Tunde pole", "No lessons"],
+  ["без замен", "ilma asendusteta", "without changes"],
+  ["Следующая", "Järgmine", "Next"],
+  ["Следующий", "Järgmine", "Next"],
+  ["Расписание", "Tunniplaan", "Timetable"],
+  ["Настройки", "Seaded", "Settings"],
+  ["Свободно", "Vaba", "Free"],
+  ["Профиль", "Profiil", "Profile"],
+  ["Главная", "Avaleht", "Home"],
+  ["Неделя", "Nädal", "Week"],
+  ["Замены", "Asendused", "Changes"],
+  ["Обычное", "Tavaline", "Regular"],
+  ["расписание", "tunniplaan", "timetable"],
+  ["недели", "nädala", "of the week"],
+  ["Кабинет", "Ruum", "Room"],
+  ["кабинет", "ruum", "room"],
+  ["Открыть", "Ava", "Open"],
+  ["Обновить", "Uuenda", "Refresh"],
+  ["Привет", "Tere", "Hi"],
+  ["Начнём", "Alustame", "Let's start"],
+  ["Сейчас", "Praegu", "Now"],
+  ["Сегодня", "Täna", "Today"],
+  ["сегодня", "täna", "today"],
+  ["Завтра", "Homme", "Tomorrow"],
+  ["Дальше", "Edasi", "Next up"],
+  ["Прошло", "Möödas", "Done"],
+  ["впереди", "ees", "ahead"],
+  ["изменений", "muudatust", "changes"],
+  ["изменения", "muudatust", "changes"],
+  ["изменение", "muudatus", "change"],
+  ["отменён", "jääb ära", "cancelled"],
+  ["замена", "asendus", "changed"],
+  ["Убрать", "Eemalda", "Remove"],
+  ["Школа", "Kool", "School"],
+  ["Тема", "Teema", "Theme"],
+  ["Фон", "Taust", "Background"],
+  ["Карточки", "Kaardid", "Cards"],
+  ["Плитки", "Plaadid", "Tiles"],
+  ["Акцент", "Aktsent", "Accent"],
+  ["Текст", "Tekst", "Text"],
+  ["Показ", "Kuvamine", "Display"],
+  ["Свои", "Oma", "Custom"],
+  ["Назад", "Tagasi", "Back"],
+  ["Данные", "Andmed", "Data"],
+  ["начало", "algus", "start"],
+  ["конец", "lõpp", "end"],
+  ["группа", "rühm", "group"],
+  ["день", "päev", "day"],
+  ["уроков", "tundi", "lessons"],
+  ["урока", "tundi", "lessons"],
+  ["урок", "tund", "lesson"],
+  ["Урок", "Tund", "Lesson"],
+  ["мин до", "min tunnini", "min to start"],
+  ["ч до", "h tunnini", "h to start"],
+  ["ещё", "veel", "left"],
+  ["мин", "min", "min"],
+  ["каб.", "ruum", "room"],
+  ["каб", "ruum", "room"],
+  ["гр.", "rühm", "gr."],
+  ["Имя", "Nimi", "Name"],
+  ["Понедельник", "Esmaspäev", "Monday"], ["Вторник", "Teisipäev", "Tuesday"], ["Среда", "Kolmapäev", "Wednesday"],
+  ["Четверг", "Neljapäev", "Thursday"], ["Пятница", "Reede", "Friday"], ["Суббота", "Laupäev", "Saturday"], ["Воскресенье", "Pühapäev", "Sunday"],
+  ["Пн", "E", "Mon"], ["Вт", "T", "Tue"], ["Ср", "K", "Wed"], ["Чт", "N", "Thu"], ["Пт", "R", "Fri"], ["Сб", "L", "Sat"], ["Вс", "P", "Sun"],
+  ["января", "jaanuar", "January"], ["февраля", "veebruar", "February"], ["марта", "märts", "March"], ["апреля", "aprill", "April"],
+  ["мая", "mai", "May"], ["июня", "juuni", "June"], ["июля", "juuli", "July"], ["августа", "august", "August"],
+  ["сентября", "september", "September"], ["октября", "oktoober", "October"], ["ноября", "november", "November"], ["декабря", "detsember", "December"],
+  ["класс", "klass", "class"], ["время", "aeg", "time"],
+  ["Уроки", "Tunnid", "Lessons"], ["Поделиться", "Jaga", "Share"], ["На экран Домой", "Lisa avaekraanile", "Add to Home Screen"],
+  ["Добавить на главный экран", "Lisa avaekraanile", "Add to Home screen"],
+  ["Кофе", "Kohv", "Coffee"], ["Ночь", "Öö", "Night"], ["Океан", "Ookean", "Ocean"], ["Мята", "Münt", "Mint"],
+  ["Закат", "Loojang", "Sunset"], ["Сакура", "Sakura", "Sakura"], ["Лаванда", "Lavendel", "Lavender"], ["Лес", "Mets", "Forest"],
+  ["Бумага", "Paber", "Paper"], ["Графит", "Grafiit", "Graphite"],
+];
+const ESC = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const RULES = { et: [], en: [] };
+for (const l of ["et", "en"]) {
+  const i = l === "et" ? 1 : 2;
+  RULES[l] = [...PHRASES].sort((a, b) => b[0].length - a[0].length)
+    .map((p) => [new RegExp(`(?<![А-Яа-яЁё])${ESC(p[0])}(?![А-Яа-яЁё])`, "g"), p[i]]);
+}
+export function translateText(s) {
+  if (lang === "ru" || !s || !/[А-Яа-яЁё]/.test(s)) return s;
+  for (const [re, to] of RULES[lang]) s = s.replace(re, to);
+  return s;
+}
+export function translateDom(root) {
+  if (lang === "ru" || !root) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (n.parentElement && n.parentElement.closest("#langSeg, script, style") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  });
+  const nodes = [];
+  while (w.nextNode()) nodes.push(w.currentNode);
+  for (const n of nodes) { const v = translateText(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; }
+  root.querySelectorAll("[aria-label],[placeholder]").forEach((e) => {
+    for (const a of ["aria-label", "placeholder"]) if (e.hasAttribute(a)) e.setAttribute(a, translateText(e.getAttribute(a)));
+  });
+}
