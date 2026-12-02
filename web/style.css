@@ -475,3 +475,15 @@ body, .block, .tile, .lesson, .hold, .tabbar, .item .t52, .dtile, .chip, .pill, 
 .hw.tv { color: var(--text); font-weight: 600; white-space: pre-line; }
 .tag.tvtag { background: var(--card2); color: var(--muted); }
 .pills .pill svg { width: 18px; height: 18px; margin-right: 6px; vertical-align: -3px; }
+
+/* дневник: блоки-ссылки и отдельные экраны */
+.dsec { cursor: pointer; transition: transform .15s ease; }
+.dsec:active { transform: scale(.985); }
+.dall { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.dchev { font-style: normal; font-size: 20px; line-height: 1; margin-top: -2px; }
+button.dstat { border: 0; font: inherit; text-align: left; color: inherit; cursor: pointer; }
+button.dstat:active { transform: scale(.97); }
+.dstats.one { grid-template-columns: 1fr; }
+.dstats.two { grid-template-columns: 1fr 1fr; }
+.dchips { margin: 0 0 14px; }
+.dchips .chip small { opacity: .7; margin-left: 4px; font-weight: 700; }

@@ -251,8 +251,7 @@ function renderDiary(now) {
     bindDiaryButtons(el);
     return;
   }
-  const nums = d ? d.grades.map((g) => Number(String(g.grade).replace(",", "."))).filter((x) => x >= 1 && x <= 5) : [];
-  const avg = nums.length ? (nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(2).replace(/0$/, "") : "—";
+  const avg = d ? avgOf(d.grades) : "—";
   const late = d ? d.absences.filter((a) => a.kind === "late").length : 0;
   const miss = d ? d.absences.filter((a) => a.kind !== "late").length : 0;
   const today = ymd(now);
@@ -265,22 +264,13 @@ function renderDiary(now) {
       <button class="pill brown" data-diary="tahvel">Открыть Tahvel</button>
     </div>
     ${d ? `<div class="dstats">
-      <div class="dstat"><b>${avg}</b><span>Средний балл</span></div>
-      <div class="dstat"><b>${miss}</b><span>Пропуски</span></div>
-      <div class="dstat"><b>${late}</b><span>Опоздания</span></div>
-    </div>` : ""}
-    ${d ? `<section class="block"><div class="block-h">${ic("ui_list")}Задания</div>
-      ${tasks.length ? `<ul class="items">${tasks.slice(0, 30).map((x) => `<li class="item"><div class="t52">${ic(iconForSubj(x.subject))}</div>
-        <div><div class="nm"><span>${esc(subjTr(x.subject) || "Задание")}</span></div><div class="hw tv">${esc(x.text)}</div></div>
-        <div class="amt">${esc(shortDate(x.date))}</div></li>`).join("")}</ul>` : `<small class="note">Заданий нет.</small>`}</section>
-    <section class="block"><div class="block-h">${ic("ui_star")}Оценки</div>
-      ${d.grades.length ? `<ul class="items">${d.grades.slice(0, 60).map((g) => `<li class="item"><div class="t52 grade g${gradeClass(g.grade)}">${esc(g.grade)}</div>
-        <div><div class="nm"><span>${esc(subjTr(g.subject) || "—")}</span></div><div class="sb">${esc([g.type, g.text].filter(Boolean).join(" · "))}</div></div>
-        <div class="amt">${esc(shortDate(g.date))}</div></li>`).join("")}</ul>` : `<small class="note">Оценок нет.</small>`}</section>
-    <section class="block"><div class="block-h">${ic("ui_clock")}Пропуски и опоздания</div>
-      ${d.absences.length ? `<ul class="items">${d.absences.slice(0, 60).map((a) => `<li class="item"><div class="t52 abs ${a.kind}">${a.kind === "late" ? "H" : "P"}</div>
-        <div><div class="nm"><span>${esc(subjTr(a.subject) || "—")}</span></div><div class="sb">${ABS[a.kind] || ""}</div></div>
-        <div class="amt">${esc(shortDate(a.date))}</div></li>`).join("")}</ul>` : `<small class="note">Пропусков нет.</small>`}</section>` : ""}
+      <button class="dstat" data-go="dgrades"><b>${avg}</b><span>Средний балл</span></button>
+      <button class="dstat" data-go="dabs"><b>${miss}</b><span>Пропуски</span></button>
+      <button class="dstat" data-go="dabs"><b>${late}</b><span>Опоздания</span></button>
+    </div>
+    ${dSection("dtasks", "ui_list", "Задания", tasks.slice(0, 5).map(taskRow).join(""), tasks.length, "Заданий нет.")}
+    ${dSection("dgrades", "ui_star", "Оценки", d.grades.slice(0, 5).map(gradeRow).join(""), d.grades.length, "Оценок нет.")}
+    ${dSection("dabs", "ui_clock", "Пропуски и опоздания", d.absences.slice(0, 5).map(absRow).join(""), d.absences.length, "Пропусков нет.")}` : ""}
     ${d && !d.grades.length && !d.absences.length && !d.tasks.length ? `<section class="block"><small class="note">Tahvel ответил, но записей не нашлось. Открой в Tahvel страницы «Päevik» и «Õppetulemused», потом нажми «Обновить». Не помогло — нажми «Диагностика» и пришли текст разработчику: там только названия полей, без оценок и имён.</small>
       <div class="row diary-row"><button class="pill dark" id="tvDiag">Диагностика</button></div></section>` : d ? `<div class="row diary-row"><button class="linkbtn" id="tvDiag">Диагностика</button></div>` : ""}`;
   $("#tvSync").onclick = () => native.syncTahvel();
@@ -288,6 +278,60 @@ function renderDiary(now) {
   if (dg) dg.onclick = () => { native.copy(JSON.stringify({ v: 1, counts: { g: d.grades.length, a: d.absences.length, t: d.tasks.length }, schema: d.schema || {} })); toast("Диагностика скопирована"); };
   bindDiaryButtons(el);
 }
+// строки списков дневника (общие для «Дневника» и отдельных экранов)
+const taskRow = (x) => `<li class="item"><div class="t52">${ic(iconForSubj(x.subject))}</div>
+  <div><div class="nm"><span>${esc(subjTr(x.subject) || "Задание")}</span></div><div class="hw tv">${esc(x.text)}</div></div>
+  <div class="amt">${esc(shortDate(x.date))}</div></li>`;
+const gradeRow = (g) => `<li class="item"><div class="t52 grade g${gradeClass(g.grade)}">${esc(g.grade)}</div>
+  <div><div class="nm"><span>${esc(subjTr(g.subject) || "—")}</span></div><div class="sb">${esc([g.type, g.text].filter(Boolean).join(" · "))}</div></div>
+  <div class="amt">${esc(shortDate(g.date))}</div></li>`;
+const absRow = (a) => `<li class="item"><div class="t52 abs ${a.kind}">${a.kind === "late" ? "H" : "P"}</div>
+  <div><div class="nm"><span>${esc(subjTr(a.subject) || "—")}</span></div><div class="sb">${ABS[a.kind] || ""}</div></div>
+  <div class="amt">${esc(shortDate(a.date))}</div></li>`;
+const dSection = (go, icon, title, rows, total, empty) => `<section class="block dsec" data-go="${go}">
+  <div class="block-h">${ic(icon)}${title}${total ? `<span class="dall">${total > 5 ? `Все ${total}` : "Открыть"}<i class="dchev">›</i></span>` : ""}</div>
+  ${rows ? `<ul class="items">${rows}</ul>` : `<small class="note">${empty}</small>`}</section>`;
+const avgOf = (list) => {
+  const n = list.map((g) => Number(String(g.grade).replace(",", "."))).filter((x) => x >= 1 && x <= 5);
+  return n.length ? (n.reduce((a, b) => a + b, 0) / n.length).toFixed(2).replace(/\.?0+$/, "") : "—";
+};
+let dFilter = "";
+
+// Отдельные экраны: все задания / все оценки / все пропуски
+function renderDList(now) {
+  const el = $("#view-dlist");
+  const d = tahvel;
+  const kind = view;
+  const T = { dtasks: "Задания", dgrades: "Оценки", dabs: "Пропуски и опоздания" }[kind];
+  let body = "";
+  if (!d) body = `<small class="note">Сначала обнови дневник.</small>`;
+  else if (kind === "dtasks") {
+    const today = ymd(now);
+    const next = d.tasks.filter((x) => x.date && x.date >= today).sort((a, b) => (a.date < b.date ? -1 : 1));
+    const past = d.tasks.filter((x) => !x.date || x.date < today);
+    body = (next.length ? `<section class="block"><div class="block-h">${ic("ui_calendar")}Скоро</div><ul class="items">${next.map(taskRow).join("")}</ul></section>` : "")
+      + (past.length ? `<section class="block"><div class="block-h">${ic("ui_list")}Раньше</div><ul class="items">${past.map(taskRow).join("")}</ul></section>` : "")
+      || `<small class="note">Заданий нет.</small>`;
+  } else if (kind === "dgrades") {
+    const subs = [...new Set(d.grades.map((g) => g.subject).filter(Boolean))].sort((a, b) => subjTr(a).localeCompare(subjTr(b)));
+    const list = dFilter ? d.grades.filter((g) => g.subject === dFilter) : d.grades;
+    body = `<div class="dstats one"><div class="dstat"><b>${avgOf(list)}</b><span>${dFilter ? esc(subjTr(dFilter)) : "Средний балл"} · ${list.length}</span></div></div>
+      ${subs.length > 1 ? `<div class="chips dchips"><button class="chip ${dFilter ? "" : "on"}" data-df="">Все</button>${subs.map((x) => `<button class="chip ${x === dFilter ? "on" : ""}" data-df="${esc(x)}">${esc(subjTr(x))} <small>${avgOf(d.grades.filter((g) => g.subject === x))}</small></button>`).join("")}</div>` : ""}
+      <section class="block">${list.length ? `<ul class="items">${list.map(gradeRow).join("")}</ul>` : `<small class="note">Оценок нет.</small>`}</section>`;
+  } else {
+    const late = d.absences.filter((a) => a.kind === "late"), miss = d.absences.filter((a) => a.kind !== "late");
+    const bySubj = {};
+    d.absences.forEach((a) => { const k = a.subject || "—"; bySubj[k] = (bySubj[k] || 0) + 1; });
+    const top = Object.entries(bySubj).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    body = `<div class="dstats two"><div class="dstat"><b>${miss.length}</b><span>Пропуски</span></div><div class="dstat"><b>${late.length}</b><span>Опоздания</span></div></div>
+      ${top.length ? `<section class="block"><div class="block-h">${ic("ui_filter")}Больше всего</div><ul class="tlist">${top.map(([k, n]) => `<li><span class="t36">${ic(iconForSubj(k))}</span><b>${esc(subjTr(k))}</b><span>${n}</span></li>`).join("")}</ul></section>` : ""}
+      <section class="block">${d.absences.length ? `<ul class="items">${d.absences.map(absRow).join("")}</ul>` : `<small class="note">Пропусков нет.</small>`}</section>`;
+  }
+  el.innerHTML = `<div class="topbar"><button class="rbtn" data-go="diary" aria-label="Назад">${ic("ui_back")}</button><span></span></div>
+    <h1 class="title">${T}</h1>${body}`;
+  el.querySelectorAll("[data-df]").forEach((b) => (b.onclick = () => { dFilter = b.dataset.df; render(); }));
+}
+
 const addDaysStr = (ds, n) => ymd(addDays(atTime(ds, "00:00"), n));
 const subjTr = (name) => (name && dict && dict.subjectName ? dict.subjectName(name, settings.lang) : name || "");
 const iconForSubj = (name) => (name && dict && dict.iconFor ? dict.iconFor(name) : "book");
@@ -751,7 +795,8 @@ function go(v) {
   animateNext = true;
   if (!settings.classId && ["week", "changes", "regular"].includes(v)) v = "profile";
   view = v;
-  store.set("view", v === "settings" || v === "profile" ? "home" : v);
+  if (v === "dgrades" && view !== "dgrades") dFilter = "";
+  store.set("view", v === "settings" || v === "profile" ? "home" : ["dtasks", "dgrades", "dabs"].includes(v) ? "diary" : v);
   if (v === "settings" || v === "profile") openSettings();
   if (v === "changes" && changesScope === "school") loadSchoolChanges(false);
   render();
@@ -771,13 +816,15 @@ document.addEventListener("click", (e) => {
 
 function render() {
   const now = new Date();
-  document.querySelectorAll(".view").forEach((s) => (s.hidden = s.dataset.view !== view));
+  const vv = ["dtasks", "dgrades", "dabs"].includes(view) ? "dlist" : view;
+  document.querySelectorAll(".view").forEach((s) => (s.hidden = s.dataset.view !== vv));
   document.querySelectorAll("#tabbar [data-go]").forEach((b) => b.classList.toggle("on", b.dataset.go === view));
   const today = ymd(now);
   const hasChanges = lessonsNow().some((l) => (l.changed || l.removed) && l.date >= today);
   $("#changesDot").hidden = !hasChanges;
   if (view === "home") renderHome(now);
   else if (view === "diary") renderDiary(now);
+  else if (["dtasks", "dgrades", "dabs"].includes(view)) renderDList(now);
   else if (!base || !settings.classId) { /* настройки */ }
   else if (view === "week") renderWeek(now);
   else if (view === "changes") renderChanges(now);
@@ -785,9 +832,9 @@ function render() {
   else if (view === "friend") renderFriend(now);
   hydrate();
   translateDom(document.body);
-  const cur = document.querySelector(`.view[data-view="${view}"]`);
+  const cur = document.querySelector(`.view[data-view="${vv}"]`);
   if (!animateNext && cur) { clearTimeout(cur._animT); cur.classList.remove("anim"); }
-  if (animateNext) { animateNext = false; animateView(document.querySelector(`.view[data-view="${view}"]`)); }
+  if (animateNext) { animateNext = false; animateView(cur); }
 }
 
 // Анимации: блоки по очереди, числа «досчитываются»

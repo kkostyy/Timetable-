@@ -164,6 +164,8 @@ const PHRASES = [
   ["Опоздание", "Hilinemine", "Late"], ["Без причины", "Põhjuseta", "Unexcused"], ["По уважительной", "Põhjusega", "Excused"],
   ["Диагностика скопирована", "Diagnostika kopeeritud", "Diagnostics copied"], ["Диагностика", "Diagnostika", "Diagnostics"],
   ["Обновлено", "Uuendatud", "Updated"], ["Обновить", "Uuenda", "Refresh"], ["Открыть Tahvel", "Ava Tahvel", "Open Tahvel"], ["Дневник", "Päevik", "Diary"],
+  ["Скоро", "Peagi", "Upcoming"], ["Раньше", "Varem", "Earlier"], ["Больше всего", "Kõige rohkem", "Most"],
+  ["Сначала обнови дневник.", "Uuenda kõigepealt päevikut.", "Refresh the diary first."], ["Открыть", "Ava", "Open"], ["Все", "Kõik", "All"],
   ["Уроки", "Tunnid", "Lessons"], ["Поделиться", "Jaga", "Share"], ["На экран Домой", "Lisa avaekraanile", "Add to Home Screen"],
   ["Добавить на главный экран", "Lisa avaekraanile", "Add to Home screen"],
   ["Кофе", "Kohv", "Coffee"], ["Ночь", "Öö", "Night"], ["Океан", "Ookean", "Ocean"], ["Мята", "Münt", "Mint"],
