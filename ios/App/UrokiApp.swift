@@ -4,6 +4,7 @@ import WidgetKit
 import UserNotifications
 import BackgroundTasks
 import UniformTypeIdentifiers
+import SafariServices
 
 @main
 struct UrokiApp: App {
@@ -162,6 +163,20 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDeleg
                 for (k, b64) in imgs { if let data = Data(base64Encoded: b64) { try? data.write(to: Shared.file("bg_\(k).jpg")) } }
             }
             WidgetCenter.shared.reloadAllTimelines()
+            replyHandler(true, nil)
+        case "openDiary":
+            // eKool / Tahvel: официальный сайт во встроенном окне Safari, вход хранится в Safari, пароль приложению не виден
+            guard let s = body["url"] as? String, let url = URL(string: s), url.scheme == "https",
+                  ["ekool.eu", "www.ekool.eu", "tahvel.edu.ee"].contains(url.host ?? "") else {
+                replyHandler(nil, "Недопустимый адрес"); return
+            }
+            let vc = SFSafariViewController(url: url)
+            vc.preferredBarTintColor = UIColor(red: 0.08, green: 0.06, blue: 0.05, alpha: 1)
+            vc.preferredControlTintColor = UIColor(red: 0.96, green: 0.90, blue: 0.62, alpha: 1)
+            let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+            var top = root
+            while let p = top?.presentedViewController { top = p }
+            top?.present(vc, animated: true)
             replyHandler(true, nil)
         default:
             replyHandler(nil, "unknown")

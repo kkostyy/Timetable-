@@ -1,5 +1,5 @@
 // Офлайн-кэш: оболочка приложения из кэша, данные сначала из сети.
-const CACHE = "uroki-v2";
+const CACHE = "uroki-v3";
 const SHELL = ["./", "index.html", "style.css", "app.js", "core.js", "theme.js", "i18n.js", "dict.json", "icons.json", "manifest.webmanifest", "icons/icon-192.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(

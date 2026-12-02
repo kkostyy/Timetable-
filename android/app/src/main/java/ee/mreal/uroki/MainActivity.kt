@@ -121,6 +121,12 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun openDiary(url: String) {
+            if (!DiaryActivity.isAllowedStart(url)) return
+            runOnUiThread { startActivity(Intent(this@MainActivity, DiaryActivity::class.java).putExtra("url", url)) }
+        }
+
+        @JavascriptInterface
         fun setBackground(json: String) {
             io.execute {
                 repo.saveBackgrounds(json)

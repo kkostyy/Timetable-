@@ -140,6 +140,66 @@ function hydrate(root = document) {
 const cls = () => base && base.classes.find((c) => c.id === settings.classId);
 const lessonsNow = () => (base && current && settings.classId ? buildLessons(base, settings.classId, settings, current.items, dict) : []);
 
+// ---------- свои ДЗ и заметки к уроку ----------
+const noteKey = (l) => `${settings.school}|${settings.classId}|${l.date}|${l.startText}`;
+const notes = () => store.get("notes", {});
+const noteOf = (l) => (l && !l.isBreak ? notes()[noteKey(l)] || "" : "");
+function setNote(key, text) {
+  const n = notes();
+  if (text.trim()) n[key] = { text: text.trim().slice(0, 500), subject: (n[key] && n[key].subject) || "" };
+  else delete n[key];
+  store.set("notes", n);
+}
+function editNote(l) {
+  const key = noteKey(l);
+  const cur = notes()[key];
+  const dlg = document.createElement("div");
+  dlg.className = "note-dlg";
+  dlg.innerHTML = `<div class="note-box block" role="dialog" aria-modal="true" aria-label="Заметка к уроку">
+      <div class="block-h">${ic(l.icon)}${esc(l.subject)}</div>
+      <small class="note">${dayLabel(l.date, new Date())} · ${l.startText}–${l.endText}${l.room ? " · каб. " + esc(l.room) : ""}</small>
+      <textarea id="noteText" rows="4" maxlength="500" placeholder="Что задано: упр. 5 стр. 40, контрольная, взять линейку…">${esc(cur ? cur.text : "")}</textarea>
+      <div class="row"><button class="pill white" id="noteSave">Сохранить</button>${cur ? `<button class="pill brown" id="noteDel">Удалить</button>` : ""}
+        <button class="pill dark" id="noteCancel">Отмена</button></div>
+      ${diaryButtonsHtml()}
+    </div>`;
+  document.body.appendChild(dlg);
+  translateDom(dlg);
+  const close = () => dlg.remove();
+  dlg.onclick = (e) => { if (e.target === dlg) close(); };
+  $("#noteCancel").onclick = close;
+  $("#noteSave").onclick = () => {
+    setNote(key, $("#noteText").value);
+    const n = notes(); if (n[key]) { n[key].subject = l.subject; store.set("notes", n); }
+    close(); render(); toast("Заметка сохранена");
+  };
+  if (cur) $("#noteDel").onclick = () => { setNote(key, ""); close(); render(); };
+  bindDiaryButtons(dlg);
+  setTimeout(() => $("#noteText").focus(), 50);
+}
+
+// ---------- eKool / Tahvel ----------
+const DIARIES = {
+  ekool: { name: "eKool", url: "https://ekool.eu/", icon: "book" },
+  tahvel: { name: "Tahvel", url: "https://tahvel.edu.ee/", icon: "literature" },
+};
+function diaryFor() {
+  if (settings.diary && settings.diary !== "auto") return settings.diary === "none" ? [] : [settings.diary];
+  return /techno|tehnikum|kutse|kolledz/i.test(settings.school) ? ["tahvel"] : ["ekool"];
+}
+function diaryButtonsHtml() {
+  const list = diaryFor();
+  if (!list.length) return "";
+  return `<div class="row diary-row">${list.map((d) => `<button class="pill dark diary-btn" data-diary="${d}">${ic(DIARIES[d].icon)}ДЗ и оценки в ${DIARIES[d].name}</button>`).join("")}</div>`;
+}
+function openDiary(d) {
+  const url = DIARIES[d].url;
+  if (window.AndroidBridge && window.AndroidBridge.openDiary) window.AndroidBridge.openDiary(url);
+  else if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.bridge) window.webkit.messageHandlers.bridge.postMessage({ type: "openDiary", url });
+  else window.open(url, "_blank", "noopener");
+}
+function bindDiaryButtons(root) { root.querySelectorAll("[data-diary]").forEach((b) => (b.onclick = () => openDiary(b.dataset.diary))); }
+
 function item(l, now, extra = "") {
   const state = [
     now && l.end <= now ? "past" : "",
@@ -148,8 +208,9 @@ function item(l, now, extra = "") {
   ].join(" ");
   const tag = l.removed ? `<span class="tag rm">отменён</span>` : l.changed ? `<span class="tag chg">замена</span>` : "";
   const sub = [extra, l.room && `каб. ${esc(l.room)}`, l.isBreak ? "" : `${l.period} урок`, l.groups.length && esc(l.groups.join(", "))].filter(Boolean).join(" · ");
-  return `<li class="item ${state}"><div class="t52">${ic(l.icon)}</div>
-    <div><div class="nm"><span>${esc(l.subject)}</span>${tag}</div><div class="sb">${sub}</div></div>
+  const nt = noteOf(l);
+  return `<li class="item ${state}" data-note="${esc(noteKey(l))}"><div class="t52">${ic(l.icon)}</div>
+    <div><div class="nm"><span>${esc(l.subject)}</span>${tag}</div><div class="sb">${sub}</div>${nt ? `<div class="hw">${ic("ui_list")}<span>${esc(nt.text)}</span></div>` : ""}</div>
     <div class="amt">${l.startText}<small>${l.endText}</small></div></li>`;
 }
 
@@ -265,7 +326,23 @@ function renderHome(now) {
       </div>
     </div>`;
   $("#refreshBtn").onclick = () => refresh(true);
+  renderHomework(el, now);
   renderBells(el, now);
+}
+
+// ---------- «Что задано» и кнопки дневника на главной ----------
+function renderHomework(el, now) {
+  const today = ymd(now);
+  const all = lessonsNow().filter((l) => l.date >= today && !l.removed && noteOf(l)).slice(0, 6);
+  const box = document.createElement("section");
+  box.className = "block hw-block";
+  box.innerHTML = `<div class="block-h">${ic("ui_list")}Что задано</div>
+    ${all.length ? `<ul class="items">${all.map((l) => `<li class="item" data-note="${esc(noteKey(l))}"><div class="t52">${ic(l.icon)}</div>
+      <div><div class="nm"><span>${esc(l.subject)}</span></div><div class="sb">${dayLabel(l.date, now)} · ${l.startText}</div><div class="hw">${esc(noteOf(l).text)}</div></div><div></div></li>`).join("")}</ul>`
+      : `<small class="note">Нажми на урок в «Неделе», чтобы записать ДЗ или заметку.</small>`}
+    ${diaryButtonsHtml()}`;
+  el.appendChild(box);
+  bindDiaryButtons(box);
 }
 
 // ---------- звонки и отсчёт до перемены ----------
@@ -516,7 +593,12 @@ function go(v) {
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-go]");
-  if (b) go(b.dataset.go);
+  if (b) { go(b.dataset.go); return; }
+  const it = e.target.closest(".item[data-note]");
+  if (it && !it.classList.contains("removed")) {
+    const l = lessonsNow().find((x) => noteKey(x) === it.dataset.note && !x.removed);
+    if (l && !l.isBreak) editNote(l);
+  }
 });
 
 function render() {
@@ -727,6 +809,7 @@ function openSettings() {
   $("#langSeg").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === settings.lang));
   $("#optBreaks").checked = settings.showBreaks !== false;
   $("#optRemind").value = String(settings.remind ?? 5);
+  $("#optDiary").value = settings.diary || "auto";
   $("#optHideNew").checked = (settings.hide || []).length > 0;
   $("#bgNote").textContent = store.get("bg", null) ? "Сейчас стоит твоё фото." : "Сейчас карточка в цветах темы.";
   $("#installNote").hidden = !!native;
@@ -756,6 +839,7 @@ $("#langSeg").onclick = (e) => {
 };
 $("#optBreaks").onchange = (e) => { settings.showBreaks = e.target.checked; saveSettings(); };
 $("#optRemind").onchange = (e) => { settings.remind = Number(e.target.value); saveSettings(); };
+$("#optDiary").onchange = (e) => { settings.diary = e.target.value; saveSettings(); };
 $("#optHideNew").onchange = (e) => { settings.hide = e.target.checked ? ["uussisserändaja"] : []; saveSettings(); };
 
 $("#profName").oninput = (e) => {

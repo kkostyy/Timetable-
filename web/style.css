@@ -424,3 +424,19 @@ body, .block, .tile, .lesson, .hold, .tabbar, .item .t52, .dtile, .chip, .pill, 
 .subj-groups summary { cursor: pointer; font-weight: 700; font-size: 13px; color: var(--muted); min-height: 28px; display: flex; align-items: center; }
 .subj-groups[open] { display: flex; flex-direction: column; gap: 10px; }
 .subj-groups select { background: var(--card); }
+
+/* ---------- ДЗ и дневник ---------- */
+.item[data-note] { cursor: pointer; }
+.hw { display: flex; gap: 6px; align-items: flex-start; margin-top: 5px; font-size: 12.5px; font-weight: 700; color: var(--accent); }
+.hw svg { width: 14px; height: 14px; flex: none; margin-top: 1px; }
+.hw span { overflow-wrap: anywhere; }
+.diary-row .pill { flex: 1; gap: 8px; }
+.diary-row svg { width: 18px; height: 18px; }
+.pill.dark { background: var(--card2); color: var(--text); }
+.note-dlg { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.5); display: flex; align-items: flex-end; justify-content: center; padding: 16px; animation: in .2s ease; }
+@keyframes in { from { opacity: 0; } }
+.note-box { width: min(520px, 100%); margin-bottom: env(safe-area-inset-bottom); animation: rise .35s var(--ease) both; }
+.note-box textarea { font: inherit; font-size: 16px; font-weight: 600; color: var(--text); background: var(--card2); border: 0; border-radius: 14px; padding: 12px 14px; resize: vertical; min-height: 96px; }
+.note-box textarea::placeholder { color: var(--muted); }
+@media (min-width: 760px) { #view-home > .hw-block { grid-column: 1; } }
+.note-box .row .pill { flex: 1 1 0; min-width: 0; padding-inline: 10px; }
