@@ -19,31 +19,31 @@ const DICT = {"ru":[["uussisserandaja","Эстонский (доп.)"],["soogi",
 
 // ================= ЯЗЫКИ: ru / et / en =================
 const L = {
-  ru: { now: "СЕЙЧАС · ДО", next: "СЛЕДУЮЩИЙ УРОК", later: "ДАЛЬШЕ", room: "каб.", changed: "замена", removed: "отменён", lesson: "-й урок", until: "до",
+  ru: { bell: "звонок через", brk: "перемена", remindIn: "Через", minShort: "мин", remindOff: "выкл", remindTitle: "Напоминание перед уроком", now: "СЕЙЧАС · ДО", next: "СЛЕДУЮЩИЙ УРОК", later: "ДАЛЬШЕ", room: "каб.", changed: "замена", removed: "отменён", lesson: "-й урок", until: "до",
     last: "Это последний урок", today: "Сегодня", tomorrow: "Завтра", days: ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"],
     noNet: "Нет связи с EduPage", noNetSub: "Проверь интернет. Виджет попробует снова.", notLoaded: "Расписание ещё не загружалось.",
     pickClass: "Выбери класс", pickClassSub: "Открой скрипт в Scriptable → «Класс и группы»", empty: "Уроков пока нет", emptySub: "на ближайшие две недели пусто",
     notif: "Замены в расписании", school: "Школа", cls: "Класс",
     menu: ["Класс и группы", "Школа (ссылка EduPage)", "Тема", "Фото фона", "Убрать фото", "Стиль: прозрачный экран Домой", "Стиль: обычный (цвета и фото)",
-      "Предпросмотр: средний", "Предпросмотр: маленький", "Предпросмотр: большой", "Обновить сейчас", "Язык / Keel / Language"],
+      "Предпросмотр: средний", "Предпросмотр: маленький", "Предпросмотр: большой", "Обновить сейчас", "Язык / Keel / Language", "Напоминание перед уроком"],
     group: "Твоя группа", allGroups: "Все группы", link: "Ссылка на расписание", linkMsg: "Любая ссылка EduPage, например https://mustamae-techno.edupage.org/timetable/",
     open: "Открыть", cancel: "Отмена", notLink: "Это не ссылка на EduPage", theme: "Тема", error: "Ошибка" },
-  et: { now: "PRAEGU · KUNI", next: "JÄRGMINE TUND", later: "EDASI", room: "ruum", changed: "asendus", removed: "jääb ära", lesson: ". tund", until: "kuni",
+  et: { bell: "kell", brk: "vahetund", remindIn: "Tunnini", minShort: "min", remindOff: "väljas", remindTitle: "Meeldetuletus enne tundi", now: "PRAEGU · KUNI", next: "JÄRGMINE TUND", later: "EDASI", room: "ruum", changed: "asendus", removed: "jääb ära", lesson: ". tund", until: "kuni",
     last: "See on viimane tund", today: "Täna", tomorrow: "Homme", days: ["Pühapäev", "Esmaspäev", "Teisipäev", "Kolmapäev", "Neljapäev", "Reede", "Laupäev"],
     noNet: "EduPage ei vasta", noNetSub: "Kontrolli internetti. Vidin proovib uuesti.", notLoaded: "Tunniplaani pole veel laaditud.",
     pickClass: "Vali klass", pickClassSub: "Ava skript Scriptable'is → «Klass ja rühmad»", empty: "Tunde pole", emptySub: "järgmisel kahel nädalal tunde pole",
     notif: "Asendused tunniplaanis", school: "Kool", cls: "Klass",
     menu: ["Klass ja rühmad", "Kool (EduPage'i link)", "Teema", "Taustapilt", "Eemalda pilt", "Stiil: läbipaistev avaekraan", "Stiil: tavaline (värvid ja pilt)",
-      "Eelvaade: keskmine", "Eelvaade: väike", "Eelvaade: suur", "Uuenda kohe", "Язык / Keel / Language"],
+      "Eelvaade: keskmine", "Eelvaade: väike", "Eelvaade: suur", "Uuenda kohe", "Язык / Keel / Language", "Meeldetuletus enne tundi"],
     group: "Sinu rühm", allGroups: "Kõik rühmad", link: "Tunniplaani link", linkMsg: "Iga EduPage'i link, nt https://mustamae-techno.edupage.org/timetable/",
     open: "Ava", cancel: "Loobu", notLink: "See ei ole EduPage'i link", theme: "Teema", error: "Viga" },
-  en: { now: "NOW · UNTIL", next: "NEXT LESSON", later: "NEXT UP", room: "room", changed: "changed", removed: "cancelled", lesson: " lesson", until: "until",
+  en: { bell: "bell in", brk: "break", remindIn: "In", minShort: "min", remindOff: "off", remindTitle: "Reminder before lesson", now: "NOW · UNTIL", next: "NEXT LESSON", later: "NEXT UP", room: "room", changed: "changed", removed: "cancelled", lesson: " lesson", until: "until",
     last: "This is the last lesson", today: "Today", tomorrow: "Tomorrow", days: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
     noNet: "Can't reach EduPage", noNetSub: "Check the internet. The widget will retry.", notLoaded: "Timetable not loaded yet.",
     pickClass: "Pick your class", pickClassSub: "Open the script in Scriptable → “Class & groups”", empty: "No lessons", emptySub: "nothing in the next two weeks",
     notif: "Timetable changes", school: "School", cls: "Class",
     menu: ["Class & groups", "School (EduPage link)", "Theme", "Background photo", "Remove photo", "Style: clear Home Screen", "Style: normal (colours & photo)",
-      "Preview: medium", "Preview: small", "Preview: large", "Refresh now", "Язык / Keel / Language"],
+      "Preview: medium", "Preview: small", "Preview: large", "Refresh now", "Язык / Keel / Language", "Reminder before lesson"],
     group: "Your group", allGroups: "All groups", link: "Timetable link", linkMsg: "Any EduPage link, e.g. https://mustamae-techno.edupage.org/timetable/",
     open: "Open", cancel: "Cancel", notLink: "That's not an EduPage link", theme: "Theme", error: "Error" },
 };
@@ -73,7 +73,7 @@ const P = (n) => fm.joinPath(DIR, n);
 const readJSON = (n, fb) => { try { if (fm.fileExists(P(n))) return JSON.parse(fm.readString(P(n))); } catch (e) {} return fb; };
 const writeJSON = (n, o) => fm.writeString(P(n), JSON.stringify(o));
 
-const settings = Object.assign({ school: "mreal.edupage.org", lang: "ru", showBreaks: true, hide: ["uussisserändaja"], theme: "coffee", groups: {} }, readJSON("settings.json", {}));
+const settings = Object.assign({ school: "mreal.edupage.org", lang: "ru", showBreaks: true, hide: ["uussisserändaja"], theme: "coffee", groups: {}, remind: 5 }, readJSON("settings.json", {}));
 const saveSettings = () => writeJSON("settings.json", settings);
 // Прозрачный/тонированный экран Домой: iOS убирает фон и заливки, поэтому рисуем только линии и текст
 const PARAM = String(args.widgetParameter || "");
@@ -347,7 +347,13 @@ function mainBlock(w, st, T, big, now) {
   w.addSpacer();
   txt(w, `${l.startText} – ${l.endText}`, big ? 30 : 24, T.text, "heavy");
   const per = l.isBreak ? "" : ` · ${lessonNo(l.period)}`;
-  txt(w, st.now ? `${S().until} ${l.endText}${per}` : `${dayLabel(l.date, now)}${per}`, 10, T.muted, "semibold");
+  if (st.now) {
+    // живой отсчёт до звонка (iOS обновляет каждую секунду сам)
+    const r = w.addStack(); r.centerAlignContent();
+    txt(r, `${S().bell} `, 10, T.muted, "semibold");
+    const d = r.addDate(l.end); d.applyTimerStyle(); d.font = Font.semiboldRoundedSystemFont(10); d.textColor = T.accent;
+    txt(r, per, 10, T.muted, "semibold");
+  } else txt(w, `${dayLabel(l.date, now)}${per}`, 10, T.muted, "semibold");
 }
 
 function nextPanel(stack, st, T, count) {
@@ -435,6 +441,64 @@ async function notifyChanges(base, cls, items) {
   await n.schedule();
 }
 
+// ================= ЭКРАН БЛОКИРОВКИ =================
+function lockWidget(st, family, now) {
+  const w = new ListWidget();
+  const l = st && st.lesson;
+  if (family === "accessoryInline") {
+    txt(w, l ? `${l.room ? l.room + " · " : ""}${l.subject} · ${st.now ? S().until + " " + l.endText : l.startText}` : S().empty, 12, Color.white(), "semibold");
+  } else if (family === "accessoryCircular") {
+    w.addAccessoryWidgetBackground = true;
+    const c = w.addStack(); c.layoutVertically(); c.centerAlignContent();
+    if (!l) txt(c, "—", 16, Color.white(), "heavy");
+    else {
+      txt(c, l.room || l.startText, 11, Color.white(), "heavy");
+      const d = c.addDate(st.now ? l.end : l.start); d.applyTimerStyle();
+      d.font = Font.semiboldRoundedSystemFont(10); d.textColor = Color.white(); d.centerAlignText();
+    }
+  } else {
+    if (!l) { txt(w, S().empty, 13, Color.white(), "heavy"); return w; }
+    txt(w, st.now ? `${S().now} ${l.endText}` : S().next, 10, Color.white(), "heavy");
+    const r = w.addStack(); r.centerAlignContent();
+    const im = r.addImage(iconImage(l.icon, Color.white(), 16)); im.imageSize = new Size(14, 14);
+    r.addSpacer(4);
+    txt(r, l.subject, 14, Color.white(), "heavy");
+    const r2 = w.addStack(); r2.centerAlignContent();
+    txt(r2, `${l.room ? S().room + " " + l.room + " · " : ""}${l.startText}–${l.endText}`, 11, Color.white(), "semibold");
+    if (st.now) { r2.addSpacer(4); const d = r2.addDate(l.end); d.applyTimerStyle(); d.font = Font.semiboldRoundedSystemFont(11); d.textColor = Color.white(); }
+  }
+  if (l) w.refreshAfterDate = st.now ? l.end : l.start;
+  return w;
+}
+
+// ================= НАПОМИНАНИЯ ПЕРЕД УРОКОМ =================
+async function scheduleReminders(lessons, now) {
+  const mins = Number(settings.remind || 0);
+  let pending = [];
+  try { pending = (await Notification.allPending()).filter((n) => n.threadIdentifier === "uroki-remind").map((n) => n.identifier); } catch (e) {}
+  const want = [];
+  if (mins > 0) {
+    const horizon = new Date(now.getTime() + 36 * 3600e3);
+    for (const l of lessons) {
+      if (l.isBreak) continue;
+      const at = new Date(l.start.getTime() - mins * 60e3);
+      if (at <= now || l.start > horizon) continue;
+      const id = `uroki-${l.date}-${l.startText}-${mins}`;
+      want.push(id);
+      if (pending.includes(id)) continue;
+      const n = new Notification();
+      n.identifier = id;
+      n.threadIdentifier = "uroki-remind";
+      n.title = `${S().remindIn} ${mins} ${S().minShort}: ${l.subject}`;
+      n.body = [l.room && `${S().room} ${l.room}`, `${l.startText}–${l.endText}`, l.changed && S().changed].filter(Boolean).join(" · ");
+      n.setTriggerDate(at);
+      await n.schedule();
+    }
+  }
+  const stale = pending.filter((id) => !want.includes(id));
+  if (stale.length) { try { await Notification.removePending(stale); } catch (e) {} }
+}
+
 // ================= ЗАПУСК =================
 async function render(family, force) {
   const T = theme();
@@ -447,7 +511,10 @@ async function render(family, force) {
   try { cur = await loadCurrent(cls, force); } catch (e) { return messageWidget(T, family, S().noNet, S().notLoaded); }
   if (!cur.offline) { try { await notifyChanges(base, cls, cur.items); } catch (e) {} }
   const now = new Date();
-  const st = computeState(buildLessons(base, cls, cur.items), now);
+  const lessons = buildLessons(base, cls, cur.items);
+  try { await scheduleReminders(lessons, now); } catch (e) {}
+  const st = computeState(lessons, now);
+  if (String(family).startsWith("accessory")) return lockWidget(st, family, now);
   if (!st) return messageWidget(T, family, S().empty, `${cls.name} · ${S().emptySub}`);
   return buildWidget(st, T, family, now);
 }
@@ -466,6 +533,7 @@ async function menu() {
     const M = S().menu;
     const i = await pick("Уроki".replace("ki", "ки"), `${S().school}: ${settings.school}${settings.className ? "\n" + S().cls + ": " + settings.className : ""}`, [
       M[0], M[1], M[2], M[3], M[4], settings.clear ? M[6] : M[5], M[7], M[8], M[9], M[10], M[11],
+      `${M[12]}: ${settings.remind ? settings.remind + " " + S().minShort : S().remindOff}`,
     ]);
     if (i < 0) return;
     try {
@@ -520,6 +588,10 @@ async function menu() {
         const w = await render(fam, false);
         if (fam === "small") await w.presentSmall(); else if (fam === "large") await w.presentLarge(); else await w.presentMedium();
         return;
+      } else if (i === 11) {
+        const opts = [0, 3, 5, 10];
+        const j = await pick(S().remindTitle, "", opts.map((m) => (m ? `${m} ${S().minShort}` : S().remindOff)));
+        if (j >= 0) { settings.remind = opts[j]; saveSettings(); }
       } else if (i === 10) {
         const j = await pick("Язык / Keel / Language", "", ["Русский", "Eesti", "English"]);
         if (j >= 0) { settings.lang = ["ru", "et", "en"][j]; saveSettings(); }
