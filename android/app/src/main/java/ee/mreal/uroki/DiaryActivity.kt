@@ -22,11 +22,34 @@ import androidx.activity.OnBackPressedCallback
  */
 class DiaryActivity : ComponentActivity() {
     private lateinit var web: WebView
+    @Volatile private var host: String? = null
+    private var sync = false
+    private val syncJs by lazy { runCatching { assets.open("web/tahvel-sync.js").bufferedReader().readText() }.getOrDefault("") }
+
+    /** Приём данных из окна Tahvel (только со страниц tahvel.edu.ee). */
+    inner class TahvelPort {
+        @android.webkit.JavascriptInterface
+        fun save(json: String) {
+            if (host != "tahvel.edu.ee") return
+            val o = runCatching { org.json.JSONObject(json) }.getOrNull() ?: return
+            val repo = Repo(this@DiaryActivity)
+            if (o.optString("status") == "ok") {
+                repo.file("tahvel.json").writeText(json)
+                if (sync) runOnUiThread {
+                    android.widget.Toast.makeText(this@DiaryActivity, "Tahvel: обновлено", android.widget.Toast.LENGTH_SHORT).show()
+                    finish()
+                }
+            } else {
+                repo.file("tahvel_status.json").writeText(json)
+            }
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val url = intent.getStringExtra("url") ?: return finish()
+        sync = intent.getBooleanExtra("sync", false)
         if (!isAllowedStart(url)) return finish()
         window.statusBarColor = Color.parseColor("#14100C")
         CookieManager.getInstance().setAcceptCookie(true)
@@ -41,9 +64,15 @@ class DiaryActivity : ComponentActivity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     handleLink(view, request.url)
-                override fun onPageFinished(view: WebView, url: String) { CookieManager.getInstance().flush() }
+                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) { host = Uri.parse(url).host }
+                override fun onPageFinished(view: WebView, url: String) {
+                    CookieManager.getInstance().flush()
+                    host = Uri.parse(url).host
+                    if (host == "tahvel.edu.ee" && syncJs.isNotEmpty()) view.evaluateJavascript(syncJs, null)
+                }
             }
             webChromeClient = WebChromeClient()
+            if (Uri.parse(url).host == "tahvel.edu.ee") addJavascriptInterface(TahvelPort(), "UrokiTahvel")
         }
         setContentView(web)
         if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(url)

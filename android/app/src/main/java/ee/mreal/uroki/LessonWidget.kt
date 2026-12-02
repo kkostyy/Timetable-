@@ -63,6 +63,7 @@ class LessonWidget : AppWidgetProvider() {
         fun updateAll(ctx: Context) {
             val mgr = AppWidgetManager.getInstance(ctx)
             mgr.getAppWidgetIds(ComponentName(ctx, LessonWidget::class.java)).forEach { update(ctx, mgr, it) }
+            WeekWidget.updateAll(ctx)
             scheduleTick(ctx)
         }
 

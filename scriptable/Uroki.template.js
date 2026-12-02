@@ -78,6 +78,8 @@ const saveSettings = () => writeJSON("settings.json", settings);
 // Прозрачный/тонированный экран Домой: iOS убирает фон и заливки, поэтому рисуем только линии и текст
 const PARAM = String(args.widgetParameter || "");
 const CLEAR = !!settings.clear || /clear|прозр/i.test(PARAM);
+// параметр «week» / «неделя» — виджет на всю неделю (лучше большой размер)
+const WEEK = /week|недел|nädal/i.test(PARAM);
 const KEY = () => settings.school.replace(".edupage.org", "").replace(/\W/g, "_");
 
 // ================= ЦВЕТА =================
@@ -426,6 +428,51 @@ function buildWidget(st, T, family, now) {
   return w;
 }
 
+// ================= НЕДЕЛЯ =================
+function weekWidget(lessons, T, cls, family, now) {
+  const w = new ListWidget();
+  w.backgroundColor = CLEAR ? new Color("#000000", 0) : T.card;
+  const bg = backgroundImage(family); if (bg) w.backgroundImage = bg;
+  w.url = `https://${settings.school}/timetable/`;
+  w.setPadding(14, 12, 14, 12);
+  const wd = (now.getDay() + 6) % 7;
+  const monday = addDays(now, wd >= 5 ? 7 - wd : -wd); // в выходные — следующая неделя
+  const DN = { ru: ["ПН", "ВТ", "СР", "ЧТ", "ПТ"], et: ["E", "T", "K", "N", "R"], en: ["MON", "TUE", "WED", "THU", "FRI"] }[settings.lang] || ["ПН", "ВТ", "СР", "ЧТ", "ПТ"];
+  txt(w, `${{ ru: "Неделя", et: "Nädal", en: "Week" }[settings.lang] || "Неделя"} · ${cls.name}`, 13, T.text, "heavy");
+  w.addSpacer(8);
+  const row = w.addStack();
+  row.spacing = 4;
+  const maxRows = family === "large" ? 10 : 5;
+  for (let i = 0; i < 5; i++) {
+    const date = ymd(addDays(monday, i));
+    const isToday = date === ymd(now);
+    const col = row.addStack();
+    col.layoutVertically();
+    col.setPadding(6, 5, 6, 4);
+    col.cornerRadius = 10;
+    col.size = new Size(0, 0);
+    if (CLEAR) { if (isToday) { col.borderWidth = 1.5; col.borderColor = T.text; } }
+    else col.backgroundColor = isToday ? T.accent : T.card2;
+    const ink = isToday && !CLEAR ? T.onAccent : T.text;
+    const dim = isToday && !CLEAR ? T.onAccent : T.muted;
+    txt(col, `${DN[i]} ${addDays(monday, i).getDate()}`, 10, dim, "heavy");
+    col.addSpacer(4);
+    const day = lessons.filter((l) => l.date === date && !l.isBreak);
+    if (!day.length) txt(col, "—", 10, dim, "medium");
+    day.slice(0, maxRows).forEach((l) => {
+      const t = col.addText(`${l.startText} ${l.subject.slice(0, 12)}`);
+      t.font = l.changed ? Font.boldRoundedSystemFont(9.5) : Font.mediumRoundedSystemFont(9.5);
+      t.textColor = l.changed && !isToday ? T.accent : ink;
+      t.lineLimit = 1;
+      t.minimumScaleFactor = 0.7;
+    });
+    if (day.length > maxRows) txt(col, `+${day.length - maxRows}`, 9, dim, "medium");
+    col.addSpacer();
+  }
+  w.refreshAfterDate = new Date(now.getTime() + CHECK_EVERY_MIN * 60e3);
+  return w;
+}
+
 // ================= УВЕДОМЛЕНИЯ О ЗАМЕНАХ =================
 async function notifyChanges(base, cls, items) {
   if (!NOTIFY_CHANGES) return;
@@ -509,7 +556,7 @@ async function render(family, force) {
   const T = theme();
   let base;
   try { base = await loadBase(false); } catch (e) { return messageWidget(T, family, S().noNet, S().noNetSub); }
-  const want = PARAM.replace(/clear|прозрачн\S*/gi, "").trim().toLowerCase().replace(/\s+/g, "");
+  const want = PARAM.replace(/clear|прозрачн\S*|week|недел\S*|nädal\S*/gi, "").trim().toLowerCase().replace(/\s+/g, "");
   const cls = (want && base.classes.find((c) => c.name.toLowerCase().replace(/\s+/g, "") === want)) || base.classes.find((c) => c.id === settings.classId);
   if (!cls) return messageWidget(T, family, S().pickClass, S().pickClassSub);
   let cur;
@@ -520,6 +567,7 @@ async function render(family, force) {
   try { await scheduleReminders(lessons, now); } catch (e) {}
   const st = computeState(lessons, now);
   if (String(family).startsWith("accessory")) return lockWidget(st, family, now);
+  if (WEEK && family !== "small") return weekWidget(lessons, T, cls, family, now);
   if (!st) return messageWidget(T, family, S().empty, `${cls.name} · ${S().emptySub}`);
   return buildWidget(st, T, family, now);
 }

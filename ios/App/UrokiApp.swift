@@ -96,6 +96,7 @@ struct WebScreen: UIViewRepresentable {
         web.scrollView.backgroundColor = web.backgroundColor
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.navigationDelegate = context.coordinator
+        context.coordinator.web = web
         web.load(URLRequest(url: URL(string: "app://local/index.html")!))
         return web
     }
@@ -127,6 +128,16 @@ final class BundleScheme: NSObject, WKURLSchemeHandler {
 }
 
 final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
+    weak var web: WKWebView?
+
+    private func presentTahvel(sync: Bool) {
+        let vc = TahvelController(sync: sync)
+        vc.modalPresentationStyle = .pageSheet
+        vc.onSaved = { [weak self] in self?.web?.evaluateJavaScript("window.__tahvelUpdated&&window.__tahvelUpdated()") }
+        vc.presentationController?.delegate = nil
+        Self.topController()?.present(vc, animated: true)
+    }
+
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
         guard let body = message.body as? [String: Any], let type = body["type"] as? String else {
@@ -164,6 +175,28 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDeleg
             }
             WidgetCenter.shared.reloadAllTimelines()
             replyHandler(true, nil)
+        case "shareImage":
+            guard let b64 = body["b64"] as? String, let data = Data(base64Encoded: b64), let img = UIImage(data: data) else {
+                replyHandler(nil, "bad image"); return
+            }
+            let vc = UIActivityViewController(activityItems: [img], applicationActivities: nil)
+            if let top = Self.topController() {
+                vc.popoverPresentationController?.sourceView = top.view
+                vc.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 1, height: 1)
+                top.present(vc, animated: true)
+            }
+            replyHandler(true, nil)
+        case "getTahvel":
+            replyHandler((try? String(contentsOf: Shared.file("tahvel.json"))) ?? "", nil)
+        case "syncTahvel":
+            presentTahvel(sync: true)
+            replyHandler(true, nil)
+        case "copy":
+            UIPasteboard.general.string = body["text"] as? String ?? ""
+            replyHandler(true, nil)
+        case "openDiary" where (body["url"] as? String)?.hasPrefix("https://tahvel.edu.ee") == true:
+            presentTahvel(sync: false)
+            replyHandler(true, nil)
         case "openDiary":
             // eKool / Tahvel: официальный сайт во встроенном окне Safari, вход хранится в Safari, пароль приложению не виден
             guard let s = body["url"] as? String, let url = URL(string: s), url.scheme == "https",
@@ -173,14 +206,17 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDeleg
             let vc = SFSafariViewController(url: url)
             vc.preferredBarTintColor = UIColor(red: 0.08, green: 0.06, blue: 0.05, alpha: 1)
             vc.preferredControlTintColor = UIColor(red: 0.96, green: 0.90, blue: 0.62, alpha: 1)
-            let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
-            var top = root
-            while let p = top?.presentedViewController { top = p }
-            top?.present(vc, animated: true)
+            Self.topController()?.present(vc, animated: true)
             replyHandler(true, nil)
         default:
             replyHandler(nil, "unknown")
         }
+    }
+
+    static func topController() -> UIViewController? {
+        var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+        while let p = top?.presentedViewController { top = p }
+        return top
     }
 
     // Внешние ссылки (EduPage и т. п.) открываем в Safari

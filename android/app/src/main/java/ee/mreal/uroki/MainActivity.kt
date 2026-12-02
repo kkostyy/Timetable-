@@ -89,6 +89,11 @@ class MainActivity : ComponentActivity() {
         UpdateWorker.schedule(this)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::web.isInitialized) web.evaluateJavascript("window.__tahvelUpdated&&window.__tahvelUpdated()", null)
+    }
+
     override fun onPause() {
         super.onPause()
         LessonWidget.updateAll(this)
@@ -117,6 +122,45 @@ class MainActivity : ComponentActivity() {
                 // новый класс или группа: сразу обновить виджет и подтянуть данные
                 UpdateWorker.runNow(this@MainActivity)
                 LessonWidget.updateAll(this@MainActivity)
+            }
+        }
+
+        @JavascriptInterface
+        fun shareImage(b64: String, name: String) {
+            io.execute {
+                try {
+                    val dir = java.io.File(cacheDir, "share").apply { mkdirs() }
+                    val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "uroki.png" }
+                    val f = java.io.File(dir, safe)
+                    f.writeBytes(Base64.decode(b64, Base64.DEFAULT))
+                    val uri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, "$packageName.share", f)
+                    val send = Intent(Intent.ACTION_SEND).setType("image/png")
+                        .putExtra(Intent.EXTRA_STREAM, uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    runOnUiThread { startActivity(Intent.createChooser(send, null)) }
+                } catch (_: Exception) {}
+            }
+        }
+
+        @JavascriptInterface
+        fun getTahvel(): String = repo.file("tahvel.json").takeIf { it.exists() }?.readText() ?: ""
+
+        @JavascriptInterface
+        fun getTahvelStatus(): String = repo.file("tahvel_status.json").takeIf { it.exists() }?.readText() ?: ""
+
+        @JavascriptInterface
+        fun syncTahvel() {
+            runOnUiThread {
+                startActivity(Intent(this@MainActivity, DiaryActivity::class.java)
+                    .putExtra("url", "https://tahvel.edu.ee/").putExtra("sync", true))
+            }
+        }
+
+        @JavascriptInterface
+        fun copyText(text: String) {
+            runOnUiThread {
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Uroki", text))
             }
         }
 

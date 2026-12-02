@@ -59,9 +59,14 @@ export async function fetchBase(post, now = new Date()) {
 export function compactBase(reg, ttNum, ttName = "") {
   const T = {};
   for (const t of reg.dbiAccessorRes.tables) T[t.id] = t.data_rows || [];
-  const base = { fetched: Date.now(), ttNum: String(ttNum), ttName, subjects: {}, rooms: {}, classes: [], periods: {}, groups: {}, regular: {} };
+  const base = { fetched: Date.now(), ttNum: String(ttNum), ttName, subjects: {}, rooms: {}, teachers: {}, classes: [], periods: {}, groups: {}, regular: {} };
   T.subjects.forEach((s) => (base.subjects[s.id] = s.name));
   T.classrooms.forEach((r) => (base.rooms[r.id] = r.short || r.name));
+  (T.teachers || []).forEach((t) => {
+    const full = [t.firstname, t.lastname].filter(Boolean).join(" ").trim();
+    const n = full || t.short || t.name || "";
+    if (n) base.teachers[t.id] = n;
+  });
   T.periods.forEach((p) => (base.periods[p.period] = { name: p.name || p.period, start: p.starttime, end: p.endtime }));
   base.classes = T.classes.map((c) => {
     // у некоторых школ к названию дописана заметка: «M-IKT-26-1, 4.12 tunnid vastavalt tunniplaanile»
@@ -104,6 +109,7 @@ export function compactBase(reg, ttNum, ttName = "") {
       const myG = gnames.filter((n) => (l.groupids || []).some((gid) => groupById[gid] && groupById[gid].classid === cid && groupById[gid].name.trim() === n));
       (base.regular[cid] = base.regular[cid] || []).push({
         d, p: String(card.period), n: Number(l.durationperiods || 1), subj: l.subjectid, g: myG, rooms: card.classroomids || [],
+        ...(l.teacherids && l.teacherids.length ? { t: l.teacherids } : {}),
       });
     }
   }
@@ -118,7 +124,7 @@ export function regularItems(base, classId, monday) {
     if (!per || !per.start) return null;
     const lastIdx = periodIds.indexOf(r.p) + Math.max(1, r.n) - 1;
     const last = base.periods[periodIds[lastIdx]] || per;
-    return { date: ymd(addDays(monday, r.d)), p: r.p, s: per.start, e: last.end, subj: r.subj, cls: [classId], g: r.g, rooms: r.rooms };
+    return { date: ymd(addDays(monday, r.d)), p: r.p, s: per.start, e: last.end, subj: r.subj, cls: [classId], g: r.g, rooms: r.rooms, t: r.t };
   }).filter(Boolean);
 }
 
@@ -142,6 +148,7 @@ export async function fetchCurrent(post, classId, now = new Date()) {
       subj: it.subjectid, cls: it.classids, g: it.groupnames, rooms: it.classroomids,
     };
     if (it.name) o.name = it.name;
+    if (it.teacherids && it.teacherids.length) o.t = it.teacherids;
     if (it.changed) o.ch = 1;
     if (it.removed) o.rm = 1;
     return o;
@@ -234,11 +241,12 @@ export function buildLessons(base, classId, settings, items, dictFns) {
       date: it.date, startText: hmText(it.s), endText: hmText(it.e),
       start: atTime(it.date, it.s), end: atTime(it.date, it.e),
       period: per ? per.name : it.p,
-      subjects: [], rooms: [], groups: [], changed: false, removed: !!it.rm, isBreak, hideKey: slotKey(it.date, it.p, raw),
+      subjects: [], rooms: [], groups: [], teachers: [], changed: false, removed: !!it.rm, isBreak, hideKey: slotKey(it.date, it.p, raw),
     });
     if (atTime(it.date, it.e) > s.end) { s.end = atTime(it.date, it.e); s.endText = hmText(it.e); }
     if (!s.subjects.includes(name)) s.subjects.push(name);
     rooms.forEach((r) => !s.rooms.includes(r) && s.rooms.push(r));
+    (it.t || []).map((t) => (base.teachers || {})[t]).filter(Boolean).forEach((t) => !s.teachers.includes(t) && s.teachers.push(t));
     gnames.map((g) => dictFns.groupName(g, opt.lang)).forEach((g) => !s.groups.includes(g) && s.groups.push(g));
     if (it.ch) s.changed = true;
     s.isBreak = s.isBreak && isBreak;
@@ -247,7 +255,7 @@ export function buildLessons(base, classId, settings, items, dictFns) {
   const active = Object.values(slots).filter((s) => !s.removed);
   const out = Object.values(slots).filter((s) => !s.removed || !active.some((a) => a.date === s.date && a.start < s.end && a.end > s.start));
   return out
-    .map((s) => ({ ...s, subject: s.subjects.join(" / "), room: s.rooms.join(", "), icon: dictFns.iconFor(s.subjects[0]) }))
+    .map((s) => ({ ...s, subject: s.subjects.join(" / "), room: s.rooms.join(", "), teacher: s.teachers.join(", "), icon: dictFns.iconFor(s.subjects[0]) }))
     .sort((a, b) => a.start - b.start || a.removed - b.removed);
 }
 

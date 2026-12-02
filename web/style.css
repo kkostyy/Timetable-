@@ -450,3 +450,28 @@ body, .block, .tile, .lesson, .hold, .tabbar, .item .t52, .dtile, .chip, .pill, 
 .items .gap.past { opacity: .5; }
 .linkbtn { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 4px 2px; font: inherit; font-size: 13px; font-weight: 700; color: var(--muted); cursor: pointer; }
 .linkbtn svg { width: 14px; height: 14px; }
+
+/* учителя */
+.item .tch { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-top: 2px; }
+.tlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.tlist li { display: grid; grid-template-columns: 36px 1fr; column-gap: 10px; align-items: center; }
+.tlist .t36 { grid-row: span 2; width: 36px; height: 36px; border-radius: 12px; background: var(--brown); display: grid; place-items: center; }
+.tlist .t36 svg { width: 20px; height: 20px; }
+.tlist b { font-size: 14px; }
+.tlist li > span:last-child { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+
+/* дневник Tahvel */
+.dnote { display: block; margin: -6px 0 14px; }
+.dstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+.dstat { background: var(--card); border-radius: 22px; padding: 16px 14px; display: grid; gap: 4px; }
+.dstat b { font-size: 28px; font-weight: 800; line-height: 1; color: var(--accent); }
+.dstat span { font-size: 12px; font-weight: 700; color: var(--muted); }
+.t52.grade, .t52.abs { font-size: 20px; font-weight: 800; color: var(--text); }
+.t52.grade.gok { background: var(--accent); color: var(--on-accent); }
+.t52.grade.gmid { background: var(--brown); color: var(--on-brown); }
+.t52.grade.gbad, .t52.abs.unexcused, .t52.abs.absent { background: var(--danger); color: #fff; }
+.t52.abs.late { background: var(--brown); color: var(--on-brown); }
+.t52.abs.excused { background: var(--card2); }
+.hw.tv { color: var(--text); font-weight: 600; white-space: pre-line; }
+.tag.tvtag { background: var(--card2); color: var(--muted); }
+.pills .pill svg { width: 18px; height: 18px; margin-right: 6px; vertical-align: -3px; }

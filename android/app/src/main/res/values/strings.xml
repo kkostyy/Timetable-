@@ -2,5 +2,7 @@
 <resources>
     <string name="app_name">Уроки</string>
     <string name="widget_name">Следующий урок</string>
+    <string name="week_widget_name">Уроки на неделю</string>
+    <string name="week_widget_desc">Все уроки недели по дням, замены выделены.</string>
     <string name="widget_desc">Следующий урок, кабинет и замены. Растягивается под любой размер.</string>
 </resources>

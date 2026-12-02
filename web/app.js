@@ -36,6 +36,9 @@ const native = (() => {
       post: (url, body) => new Promise((res, rej) => { const id = ++seq; pending[id] = { res, rej }; window.AndroidBridge.post(String(id), url, body); }),
       saveSettings: (s) => window.AndroidBridge.saveSettings(JSON.stringify(s)),
       setBackground: (imgs) => window.AndroidBridge.setBackground(imgs ? JSON.stringify(imgs) : ""),
+      getTahvel: async () => (window.AndroidBridge.getTahvel ? window.AndroidBridge.getTahvel() : ""),
+      syncTahvel: () => window.AndroidBridge.syncTahvel && window.AndroidBridge.syncTahvel(),
+      copy: (text) => window.AndroidBridge.copyText && window.AndroidBridge.copyText(text),
     };
   }
   const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.bridge;
@@ -45,6 +48,9 @@ const native = (() => {
       post: (url, body) => h.postMessage({ type: "post", url, body }),
       saveSettings: (s) => h.postMessage({ type: "settings", json: JSON.stringify(s) }),
       setBackground: (imgs) => h.postMessage({ type: "background", json: imgs ? JSON.stringify(imgs) : "" }),
+      getTahvel: async () => { try { return (await h.postMessage({ type: "getTahvel" })) || ""; } catch { return ""; } },
+      syncTahvel: () => h.postMessage({ type: "syncTahvel" }),
+      copy: (text) => h.postMessage({ type: "copy", text }),
     };
   }
   return null;
@@ -159,6 +165,134 @@ function withBreaks(day, now) {
   }).join("");
 }
 
+// ---------- поделиться днём: картинка в цветах темы ----------
+async function shareDay(dateStr) {
+  const now = new Date();
+  const ls = lessonsNow().filter((l) => l.date === dateStr && !l.removed && !l.isBreak);
+  if (!ls.length) return;
+  try { await document.fonts.ready; } catch {}
+  const W = 1080, rowH = 132, top = 330, H = Math.max(1350, top + ls.length * (rowH + 18) + 170);
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  const F = (w, px) => `${w} ${px}px Manrope, system-ui, sans-serif`;
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+  // фон со свечением, как в приложении
+  g.fillStyle = theme.bg; g.fillRect(0, 0, W, H);
+  const grad = g.createRadialGradient(W * 0.3, -80, 40, W * 0.3, -80, 900);
+  grad.addColorStop(0, getComputedStyle(document.documentElement).getPropertyValue("--glow").trim() || theme.brown);
+  grad.addColorStop(1, theme.bg);
+  g.fillStyle = grad; g.fillRect(0, 0, W, 900);
+  // заголовок
+  const d = atTime(dateStr, "00:00");
+  g.fillStyle = theme.text; g.font = F(800, 88);
+  g.fillText(translateText(DAY_FULL[d.getDay()]), 72, 170);
+  g.font = F(700, 40); g.fillStyle = theme.muted;
+  const c0 = cls();
+  g.fillText([translateText(longDate(d).split(", ").pop()), c0 && c0.name].filter(Boolean).join(" · "), 72, 236);
+  // уроки
+  ls.forEach((l, i) => {
+    const y = top + i * (rowH + 18);
+    const cur = l.start <= now && now < l.end;
+    rr(56, y, W - 112, rowH, 40); g.fillStyle = cur ? theme.accent : theme.card; g.fill();
+    rr(80, y + 22, 88, 88, 28); g.fillStyle = cur ? theme.onAccent : theme.brown; g.globalAlpha = cur ? 0.12 : 1; g.fill(); g.globalAlpha = 1;
+    g.save(); g.translate(98, y + 40); g.scale(52 / 24, 52 / 24);
+    g.strokeStyle = cur ? theme.onAccent : theme.onBrown; g.lineWidth = 1.8; g.lineCap = "round"; g.lineJoin = "round";
+    g.stroke(new Path2D(path(l.icon))); g.restore();
+    const ink = cur ? theme.onAccent : theme.text;
+    g.fillStyle = ink; g.font = F(800, 42);
+    let name = l.subject; while (g.measureText(name).width > 560 && name.length > 4) name = name.slice(0, -2) + "…";
+    g.fillText(name, 196, y + 62);
+    g.font = F(600, 32); g.fillStyle = cur ? ink : theme.muted; g.globalAlpha = cur ? 0.75 : 1;
+    let sub = [l.room && translateText("каб. ") + l.room, l.teacher, l.changed ? translateText("замена") : ""].filter(Boolean).join(" · ");
+    g.fillText(sub, 196, y + 106); g.globalAlpha = 1;
+    g.textAlign = "right"; g.fillStyle = ink; g.font = F(800, 42); g.fillText(l.startText, W - 88, y + 62);
+    g.font = F(600, 32); g.fillStyle = cur ? ink : theme.muted; g.fillText(l.endText, W - 88, y + 106); g.textAlign = "left";
+  });
+  g.font = F(700, 30); g.fillStyle = theme.muted; g.textAlign = "center";
+  g.fillText("Уроки · " + settings.school.replace(".edupage.org", ""), W / 2, H - 70);
+  const dataUrl = c.toDataURL("image/png");
+  const b64 = dataUrl.split(",")[1];
+  const file = `uroki-${dateStr}.png`;
+  if (window.AndroidBridge && window.AndroidBridge.shareImage) return window.AndroidBridge.shareImage(b64, file);
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.bridge) {
+    try { await window.webkit.messageHandlers.bridge.postMessage({ type: "shareImage", b64, name: file }); return; } catch {}
+  }
+  try {
+    const blob = await (await fetch(dataUrl)).blob();
+    const f = new File([blob], file, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) return await navigator.share({ files: [f] });
+  } catch (e) { if (e && e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = dataUrl; a.download = file; a.click();
+}
+
+// ---------- Tahvel: оценки, пропуски, опоздания, задания (только в приложении) ----------
+let tahvel = null;
+async function loadTahvel() {
+  if (!native || !native.getTahvel) return;
+  try { const txt = await native.getTahvel(); tahvel = txt ? JSON.parse(txt) : null; } catch { tahvel = null; }
+}
+window.__tahvelUpdated = async () => {
+  const before = tahvel && tahvel.fetched;
+  await loadTahvel();
+  if (tahvel && tahvel.fetched !== before && (view === "diary" || view === "home")) render();
+};
+const usesTahvel = () => diaryFor().includes("tahvel");
+const ABS = { late: "Опоздание", unexcused: "Без причины", excused: "По уважительной", absent: "Пропуск" };
+const shortDate = (ds) => { if (!/^\d{4}-\d\d-\d\d$/.test(ds)) return ds || ""; const d = atTime(ds, "00:00"); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+
+function renderDiary(now) {
+  const el = $("#view-diary");
+  const d = tahvel;
+  const head = topbar() + `<h1 class="title">Дневник<br>Tahvel</h1>`;
+  if (!native) {
+    el.innerHTML = head + `<section class="block"><div class="block-h">${ic("ui_school")}Только в приложении</div>
+      <small class="note">Оценки, пропуски и задания из Tahvel приложение берёт прямо на телефоне после твоего входа. На сайте это невозможно — открой Tahvel напрямую.</small>
+      <div class="row diary-row"><button class="pill white" data-diary="tahvel">Открыть Tahvel</button></div></section>`;
+    bindDiaryButtons(el);
+    return;
+  }
+  const nums = d ? d.grades.map((g) => Number(String(g.grade).replace(",", "."))).filter((x) => x >= 1 && x <= 5) : [];
+  const avg = nums.length ? (nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(2).replace(/0$/, "") : "—";
+  const late = d ? d.absences.filter((a) => a.kind === "late").length : 0;
+  const miss = d ? d.absences.filter((a) => a.kind !== "late").length : 0;
+  const today = ymd(now);
+  const tasks = d ? d.tasks.filter((x) => !x.date || x.date >= addDaysStr(today, -7)) : [];
+  const upd = d ? new Date(d.fetched) : null;
+  el.innerHTML = head + `
+    <small class="note dnote">${upd ? `Обновлено ${dayLabel(ymd(upd), now).toLowerCase()} в ${pad(upd.getHours())}:${pad(upd.getMinutes())}` : "Ещё не загружено. Нажми «Обновить» и войди в Tahvel (Smart-ID, ID-карта или HarID)."}</small>
+    <div class="pills">
+      <button class="pill white" id="tvSync">${ic("ui_refresh")}Обновить</button>
+      <button class="pill brown" data-diary="tahvel">Открыть Tahvel</button>
+    </div>
+    ${d ? `<div class="dstats">
+      <div class="dstat"><b>${avg}</b><span>Средний балл</span></div>
+      <div class="dstat"><b>${miss}</b><span>Пропуски</span></div>
+      <div class="dstat"><b>${late}</b><span>Опоздания</span></div>
+    </div>` : ""}
+    ${d ? `<section class="block"><div class="block-h">${ic("ui_list")}Задания</div>
+      ${tasks.length ? `<ul class="items">${tasks.slice(0, 30).map((x) => `<li class="item"><div class="t52">${ic(iconForSubj(x.subject))}</div>
+        <div><div class="nm"><span>${esc(subjTr(x.subject) || "Задание")}</span></div><div class="hw tv">${esc(x.text)}</div></div>
+        <div class="amt">${esc(shortDate(x.date))}</div></li>`).join("")}</ul>` : `<small class="note">Заданий нет.</small>`}</section>
+    <section class="block"><div class="block-h">${ic("ui_star")}Оценки</div>
+      ${d.grades.length ? `<ul class="items">${d.grades.slice(0, 60).map((g) => `<li class="item"><div class="t52 grade g${gradeClass(g.grade)}">${esc(g.grade)}</div>
+        <div><div class="nm"><span>${esc(subjTr(g.subject) || "—")}</span></div><div class="sb">${esc([g.type, g.text].filter(Boolean).join(" · "))}</div></div>
+        <div class="amt">${esc(shortDate(g.date))}</div></li>`).join("")}</ul>` : `<small class="note">Оценок нет.</small>`}</section>
+    <section class="block"><div class="block-h">${ic("ui_clock")}Пропуски и опоздания</div>
+      ${d.absences.length ? `<ul class="items">${d.absences.slice(0, 60).map((a) => `<li class="item"><div class="t52 abs ${a.kind}">${a.kind === "late" ? "H" : "P"}</div>
+        <div><div class="nm"><span>${esc(subjTr(a.subject) || "—")}</span></div><div class="sb">${ABS[a.kind] || ""}</div></div>
+        <div class="amt">${esc(shortDate(a.date))}</div></li>`).join("")}</ul>` : `<small class="note">Пропусков нет.</small>`}</section>` : ""}
+    ${d && !d.grades.length && !d.absences.length && !d.tasks.length ? `<section class="block"><small class="note">Tahvel ответил, но записей не нашлось. Открой в Tahvel страницы «Päevik» и «Õppetulemused», потом нажми «Обновить». Не помогло — нажми «Диагностика» и пришли текст разработчику: там только названия полей, без оценок и имён.</small>
+      <div class="row diary-row"><button class="pill dark" id="tvDiag">Диагностика</button></div></section>` : d ? `<div class="row diary-row"><button class="linkbtn" id="tvDiag">Диагностика</button></div>` : ""}`;
+  $("#tvSync").onclick = () => native.syncTahvel();
+  const dg = $("#tvDiag");
+  if (dg) dg.onclick = () => { native.copy(JSON.stringify({ v: 1, counts: { g: d.grades.length, a: d.absences.length, t: d.tasks.length }, schema: d.schema || {} })); toast("Диагностика скопирована"); };
+  bindDiaryButtons(el);
+}
+const addDaysStr = (ds, n) => ymd(addDays(atTime(ds, "00:00"), n));
+const subjTr = (name) => (name && dict && dict.subjectName ? dict.subjectName(name, settings.lang) : name || "");
+const iconForSubj = (name) => (name && dict && dict.iconFor ? dict.iconFor(name) : "book");
+const gradeClass = (g) => { const n = Number(g); return n >= 4 || /^A$/i.test(g) ? "ok" : n === 3 ? "mid" : n >= 1 || /^(MA|X)$/i.test(g) ? "bad" : "ok"; };
+
 // ---------- свои ДЗ и заметки к уроку ----------
 const noteKey = (l) => `${settings.school}|${settings.classId}|${l.date}|${l.startText}`;
 const notes = () => store.get("notes", {});
@@ -176,7 +310,7 @@ function editNote(l) {
   dlg.className = "note-dlg";
   dlg.innerHTML = `<div class="note-box block" role="dialog" aria-modal="true" aria-label="Заметка к уроку">
       <div class="block-h">${ic(l.icon)}${esc(l.subject)}</div>
-      <small class="note">${dayLabel(l.date, new Date())} · ${l.startText}–${l.endText}${l.room ? " · каб. " + esc(l.room) : ""}</small>
+      <small class="note">${dayLabel(l.date, new Date())} · ${l.startText}–${l.endText}${l.room ? " · каб. " + esc(l.room) : ""}${l.teacher ? " · " + esc(l.teacher) : ""}</small>
       <textarea id="noteText" rows="4" maxlength="500" placeholder="Что задано: упр. 5 стр. 40, контрольная, взять линейку…">${esc(cur ? cur.text : "")}</textarea>
       <div class="row"><button class="pill white" id="noteSave">Сохранить</button>${cur ? `<button class="pill brown" id="noteDel">Удалить</button>` : ""}
         <button class="pill dark" id="noteCancel">Отмена</button></div>
@@ -216,7 +350,9 @@ function diaryFor() {
 function diaryButtonsHtml() {
   const list = diaryFor();
   if (!list.length) return "";
-  return `<div class="row diary-row">${list.map((d) => `<button class="pill dark diary-btn" data-diary="${d}">${ic(DIARIES[d].icon)}ДЗ и оценки в ${DIARIES[d].name}</button>`).join("")}</div>`;
+  return `<div class="row diary-row">${list.map((d) => d === "tahvel" && native && native.getTahvel
+    ? `<button class="pill dark diary-btn" data-go="diary">${ic(DIARIES[d].icon)}Оценки и пропуски · Tahvel</button>`
+    : `<button class="pill dark diary-btn" data-diary="${d}">${ic(DIARIES[d].icon)}ДЗ и оценки в ${DIARIES[d].name}</button>`).join("")}</div>`;
 }
 function openDiary(d) {
   const url = DIARIES[d].url;
@@ -236,7 +372,7 @@ function item(l, now, extra = "") {
   const sub = [extra, l.room && `каб. ${esc(l.room)}`, l.isBreak ? "" : `${l.period} урок`, l.groups.length && esc(l.groups.join(", "))].filter(Boolean).join(" · ");
   const nt = noteOf(l);
   return `<li class="item ${state}" data-note="${esc(noteKey(l))}"><div class="t52">${ic(l.icon)}</div>
-    <div><div class="nm"><span>${esc(l.subject)}</span>${tag}</div><div class="sb">${sub}</div>${nt ? `<div class="hw">${ic("ui_list")}<span>${esc(nt.text)}</span></div>` : ""}</div>
+    <div><div class="nm"><span>${esc(l.subject)}</span>${tag}</div><div class="sb">${sub}</div>${l.teacher && settings.showTeachers !== false ? `<div class="tch">${esc(l.teacher)}</div>` : ""}${nt ? `<div class="hw">${ic("ui_list")}<span>${esc(nt.text)}</span></div>` : ""}</div>
     <div class="amt">${l.startText}<small>${l.endText}</small></div></li>`;
 }
 
@@ -360,12 +496,15 @@ function renderHome(now) {
 function renderHomework(el, now) {
   const today = ymd(now);
   const all = lessonsNow().filter((l) => l.date >= today && !l.removed && noteOf(l)).slice(0, 6);
+  const tv = tahvel && usesTahvel() ? tahvel.tasks.filter((x) => x.date && x.date >= today).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, 5) : [];
   const box = document.createElement("section");
   box.className = "block hw-block";
   box.innerHTML = `<div class="block-h">${ic("ui_list")}Что задано</div>
     ${all.length ? `<ul class="items">${all.map((l) => `<li class="item" data-note="${esc(noteKey(l))}"><div class="t52">${ic(l.icon)}</div>
       <div><div class="nm"><span>${esc(l.subject)}</span></div><div class="sb">${dayLabel(l.date, now)} · ${l.startText}</div><div class="hw">${esc(noteOf(l).text)}</div></div><div></div></li>`).join("")}</ul>`
-      : `<small class="note">Нажми на урок в «Неделе», чтобы записать ДЗ или заметку.</small>`}
+      : tv.length ? "" : `<small class="note">Нажми на урок в «Неделе», чтобы записать ДЗ или заметку.</small>`}
+    ${tv.length ? `<ul class="items">${tv.map((x) => `<li class="item" data-go="diary"><div class="t52">${ic(iconForSubj(x.subject))}</div>
+      <div><div class="nm"><span>${esc(subjTr(x.subject) || "Tahvel")}</span><span class="tag tvtag">Tahvel</span></div><div class="sb">${dayLabel(x.date, now)}</div><div class="hw">${esc(x.text)}</div></div><div></div></li>`).join("")}</ul>` : ""}
     ${diaryButtonsHtml()}`;
   el.appendChild(box);
   bindDiaryButtons(box);
@@ -447,6 +586,7 @@ function renderWeek(now) {
       return `<div><div class="wd">${DAY_SHORT[d.getDay()]}</div><button class="dtile ${c}" data-d="${ds}" aria-label="${longDate(d)}">${d.getDate()}</button></div>`;
     }).join("")}</div>
     <div class="sechdr">${ic("ui_calendar")}<span>${longDate(sel)}</span>
+      ${day.some((l) => !l.removed) ? `<button class="rbtn" data-share="${selectedDate}" aria-label="Поделиться днём">${ic("ui_share")}</button>` : ""}
       <button class="rbtn" data-go="profile" aria-label="Мои группы">${ic("ui_filter")}</button></div>
     <ul class="items">${day.length ? withBreaks(day, now) : `<li class="empty">Уроков нет</li>`}</ul>`;
   el.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { selectedDate = b.dataset.d; render(); }));
@@ -620,6 +760,8 @@ function go(v) {
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-go]");
   if (b) { go(b.dataset.go); return; }
+  const sh = e.target.closest("[data-share]");
+  if (sh) { shareDay(sh.dataset.share); return; }
   const it = e.target.closest(".item[data-note]");
   if (it && !it.classList.contains("removed")) {
     const l = lessonsNow().find((x) => noteKey(x) === it.dataset.note && !x.removed);
@@ -635,6 +777,7 @@ function render() {
   const hasChanges = lessonsNow().some((l) => (l.changed || l.removed) && l.date >= today);
   $("#changesDot").hidden = !hasChanges;
   if (view === "home") renderHome(now);
+  else if (view === "diary") renderDiary(now);
   else if (!base || !settings.classId) { /* настройки */ }
   else if (view === "week") renderWeek(now);
   else if (view === "changes") renderChanges(now);
@@ -824,6 +967,24 @@ function fillProfile() {
   $("#rowAvatar").innerHTML = avatarHtml(c);
   $("#rowName").textContent = name || "Профиль";
   $("#rowSub").textContent = [c && c.name, settings.school.replace(".edupage.org", "")].filter(Boolean).join(" · ");
+  fillTeachers();
+}
+
+// Кто что ведёт: по обычному расписанию класса с учётом выбранных групп
+function fillTeachers() {
+  const box = $("#teachersBlock");
+  if (!base || !settings.classId || !base.teachers) { box.hidden = true; return; }
+  const ls = buildLessons(base, settings.classId, settings, regularItems(base, settings.classId, mondayOf(new Date())), dict);
+  const map = new Map();
+  for (const l of ls) {
+    if (l.isBreak || !l.teacher) continue;
+    const k = l.subject;
+    if (!map.has(k)) map.set(k, { icon: l.icon, t: new Set() });
+    l.teachers.forEach((x) => map.get(k).t.add(x));
+  }
+  box.hidden = !map.size;
+  $("#teachersList").innerHTML = [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([subj, v]) => `<li><span class="t36">${ic(v.icon)}</span><b>${esc(subj)}</b><span>${esc([...v.t].join(", "))}</span></li>`).join("");
 }
 
 function openSettings() {
@@ -834,6 +995,7 @@ function openSettings() {
   fillSchool();
   $("#langSeg").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === settings.lang));
   $("#optBreaks").checked = settings.showBreaks !== false;
+  $("#optTeachers").checked = settings.showTeachers !== false;
   $("#optRemind").value = String(settings.remind ?? 5);
   $("#optDiary").value = settings.diary || "auto";
   const nh = ((settings.hidden || {})[settings.classId] || []).length;
@@ -867,6 +1029,7 @@ $("#langSeg").onclick = (e) => {
   fillGroups();
 };
 $("#optBreaks").onchange = (e) => { settings.showBreaks = e.target.checked; saveSettings(); };
+$("#optTeachers").onchange = (e) => { settings.showTeachers = e.target.checked; saveSettings(); };
 $("#optRemind").onchange = (e) => { settings.remind = Number(e.target.value); saveSettings(); };
 $("#unhideBtn").onclick = () => { if (settings.hidden) delete settings.hidden[settings.classId]; saveSettings(); openSettings(); render(); };
 $("#optDiary").onchange = (e) => { settings.diary = e.target.value; saveSettings(); };
@@ -1004,6 +1167,7 @@ async function start() {
       base = store.get("base." + p.host, null); store.set("settings", settings);
     }
   }
+  await loadTahvel();
   render();
   await refresh(false);
   if (!settings.classId) go("profile");
