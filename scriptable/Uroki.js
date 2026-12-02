@@ -15,7 +15,41 @@ const NOTIFY_CHANGES = true;
 
 // ================= ИКОНКИ И СЛОВАРЬ (подставляются при сборке) =================
 const ICONS = {"icons":{"book":"M7 3 L17 3 C18.1 3 19 3.9 19 5 L19 19 C19 20.1 18.1 21 17 21 L7 21 C5.9 21 5 20.1 5 19 L5 5 C5 3.9 5.9 3 7 3 Z M8.5 3 L8.5 21 M11.5 8 L16 8 M11.5 11 L15 11","literature":"M12 6 C9 4.5 6 4.5 3 5.5 L3 19 C6 18 9 18 12 19.5 C15 18 18 18 21 19 L21 5.5 C18 4.5 15 4.5 12 6 Z M12 6 L12 19.5","russian":"M4 20 L5 15.5 L15.5 5 C16.3 4.2 17.7 4.2 18.5 5 L19 5.5 C19.8 6.3 19.8 7.7 19 8.5 L8.5 19 Z M13.5 7 L17 10.5 M12 20 L20 20","estonian":"M6 4 L18 4 C19.1 4 20 4.9 20 6 L20 14 C20 15.1 19.1 16 18 16 L11 16 L7 19.5 L7 16 L6 16 C4.9 16 4 15.1 4 14 L4 6 C4 4.9 4.9 4 6 4 Z M7.5 7.5 L16.5 7.5 M7.5 10 L16.5 10 M7.5 12.5 L13 12.5","english":"M6 4 L18 4 C19.1 4 20 4.9 20 6 L20 14 C20 15.1 19.1 16 18 16 L11 16 L7 19.5 L7 16 L6 16 C4.9 16 4 15.1 4 14 L4 6 C4 4.9 4.9 4 6 4 Z M9 13 L12 7 L15 13 M10.2 11 L13.8 11","german":"M6 4 L18 4 C19.1 4 20 4.9 20 6 L20 14 C20 15.1 19.1 16 18 16 L11 16 L7 19.5 L7 16 L6 16 C4.9 16 4 15.1 4 14 L4 6 C4 4.9 4.9 4 6 4 Z M10 7 L10 13 L11.5 13 C13.5 13 14.5 11.8 14.5 10 C14.5 8.2 13.5 7 11.5 7 Z","math":"M8 5.5 L8 10.5 M5.5 8 L10.5 8 M13.5 8 L18.5 8 M6 14 L10 18 M10 14 L6 18 M13.5 14.8 L18.5 14.8 M13.5 17.2 L18.5 17.2","geometry":"M4 20 L4 5 L19 20 Z M7 17 L7 12 L12 17 Z M4 9 L6 9 M4 13 L5.5 13","chart":"M4 20 L20 20 M7 17 L7 12 M12 17 L12 8 M17 17 L17 5","history":"M4 9 L12 4 L20 9 Z M5 20 L19 20 M4 22 L20 22 M7 11.5 L7 18 M12 11.5 L12 18 M17 11.5 L17 18","society":"M12 4 L12 20 M8 20 L16 20 M5 7 L19 7 M3 13 L5 7 L7 13 M3 13 C3.5 15 6.5 15 7 13 M17 13 L19 7 L21 13 M17 13 C17.5 15 20.5 15 21 13","human":"M15.5 7.5 C15.5 9.43 13.93 11 12 11 C10.07 11 8.5 9.43 8.5 7.5 C8.5 5.57 10.07 4 12 4 C13.93 4 15.5 5.57 15.5 7.5 Z M5.5 20.5 C5.5 15.8 8.4 13.5 12 13.5 C15.6 13.5 18.5 15.8 18.5 20.5","family":"M4 11 L12 4 L20 11 M6 9.5 L6 20 L18 20 L18 9.5 M10 20 L10 15 L14 15 L14 20","pe":"M20.5 12 C20.5 16.69 16.69 20.5 12 20.5 C7.31 20.5 3.5 16.69 3.5 12 C3.5 7.31 7.31 3.5 12 3.5 C16.69 3.5 20.5 7.31 20.5 12 Z M3.5 12 L20.5 12 M12 3.5 L12 20.5 M6 6 C8.8 8.8 8.8 15.2 6 18 M18 6 C15.2 8.8 15.2 15.2 18 18","swim":"M3 16 C5 14.5 7 14.5 9 16 C11 17.5 13 17.5 15 16 C17 14.5 19 14.5 21 16 M3 20 C5 18.5 7 18.5 9 20 C11 21.5 13 21.5 15 20 C17 18.5 19 18.5 21 20 M6 12 L10 8.5 L13.5 11.5 M18.5 7.5 C18.5 8.6 17.6 9.5 16.5 9.5 C15.4 9.5 14.5 8.6 14.5 7.5 C14.5 6.4 15.4 5.5 16.5 5.5 C17.6 5.5 18.5 6.4 18.5 7.5 Z","stopwatch":"M19 13.5 C19 17.37 15.87 20.5 12 20.5 C8.13 20.5 5 17.37 5 13.5 C5 9.63 8.13 6.5 12 6.5 C15.87 6.5 19 9.63 19 13.5 Z M12 13.5 L12 10 M10 3 L14 3 M12 3 L12 6.5 M18 7.5 L19.5 6","physics":"M21 12 C21 13.99 16.97 15.6 12 15.6 C7.03 15.6 3 13.99 3 12 C3 10.01 7.03 8.4 12 8.4 C16.97 8.4 21 10.01 21 12 Z M16.5 19.79 C14.78 20.79 11.37 18.1 8.88 13.8 C6.4 9.5 5.78 5.2 7.5 4.21 C9.22 3.21 12.63 5.9 15.12 10.2 C17.6 14.5 18.22 18.8 16.5 19.79 Z M7.5 19.79 C5.78 18.8 6.4 14.5 8.88 10.2 C11.37 5.9 14.78 3.21 16.5 4.21 C18.22 5.2 17.6 9.5 15.12 13.8 C12.63 18.1 9.22 20.79 7.5 19.79 Z M13.2 12 C13.2 12.66 12.66 13.2 12 13.2 C11.34 13.2 10.8 12.66 10.8 12 C10.8 11.34 11.34 10.8 12 10.8 C12.66 10.8 13.2 11.34 13.2 12 Z","chemistry":"M9.5 3 L14.5 3 M10.5 3 L10.5 9 L5 18.5 C4.3 19.7 5.2 21 6.5 21 L17.5 21 C18.8 21 19.7 19.7 19 18.5 L13.5 9 L13.5 3 M7.4 15 L16.6 15","biology":"M5 19 C5 10 10 5 19 5 C19 14 14 19 5 19 Z M5 19 L14 10 M10 14 L13 14 M12 12 L12 9","geography":"M20.5 12 C20.5 16.69 16.69 20.5 12 20.5 C7.31 20.5 3.5 16.69 3.5 12 C3.5 7.31 7.31 3.5 12 3.5 C16.69 3.5 20.5 7.31 20.5 12 Z M15.8 12 C15.8 16.69 14.1 20.5 12 20.5 C9.9 20.5 8.2 16.69 8.2 12 C8.2 7.31 9.9 3.5 12 3.5 C14.1 3.5 15.8 7.31 15.8 12 Z M3.5 12 L20.5 12 M4.8 8 L19.2 8 M4.8 16 L19.2 16","nature":"M12 20 L12 11 M12 13 C12 9.5 9.5 7 6 7 C6 10.5 8.5 13 12 13 M12 11 C12 7 14.5 4.5 18.5 4.5 C18.5 8.5 16 11 12 11 M7 20 L17 20","science":"M17 10.5 C17 14.09 14.09 17 10.5 17 C6.91 17 4 14.09 4 10.5 C4 6.91 6.91 4 10.5 4 C14.09 4 17 6.91 17 10.5 Z M15.3 15.3 L20.5 20.5 M8 12.5 C8.8 10 10 8.8 12.5 8","music":"M9 18 L9 6 L19 4 L19 16 M9 9.5 L19 7.5 M9 18 C9 19.38 7.88 20.5 6.5 20.5 C5.12 20.5 4 19.38 4 18 C4 16.62 5.12 15.5 6.5 15.5 C7.88 15.5 9 16.62 9 18 Z M19 16 C19 17.38 17.88 18.5 16.5 18.5 C15.12 18.5 14 17.38 14 16 C14 14.62 15.12 13.5 16.5 13.5 C17.88 13.5 19 14.62 19 16 Z","computer":"M6.5 5 L17.5 5 C18.33 5 19 5.67 19 6.5 L19 13.5 C19 14.33 18.33 15 17.5 15 L6.5 15 C5.67 15 5 14.33 5 13.5 L5 6.5 C5 5.67 5.67 5 6.5 5 Z M3 19 L5 15.5 L19 15.5 L21 19 Z","code":"M8 8 L4 12 L8 16 M16 8 L20 12 L16 16 M13.5 6 L10.5 18","tech":"M8 4 L17 4 C18.1 4 19 4.9 19 6 L19 7 C19 8.1 18.1 9 17 9 L8 9 C6.6 9 5 7.9 5 6.5 C5 5.1 6.6 4 8 4 Z M11.5 9 L11.5 20 C11.5 20.6 11.9 21 12.5 21 C13.1 21 13.5 20.6 13.5 20 L13.5 9","art":"M12 3 C7 3 3 6.8 3 11.5 C3 16.2 7 20 11.5 20 C13 20 13.5 19 13 17.8 C12.4 16.4 13.3 15 14.8 15 L17 15 C19.2 15 21 13.2 21 11 C21 6.6 17 3 12 3 Z M8.7 11 C8.7 11.66 8.16 12.2 7.5 12.2 C6.84 12.2 6.3 11.66 6.3 11 C6.3 10.34 6.84 9.8 7.5 9.8 C8.16 9.8 8.7 10.34 8.7 11 Z M10.7 7 C10.7 7.66 10.16 8.2 9.5 8.2 C8.84 8.2 8.3 7.66 8.3 7 C8.3 6.34 8.84 5.8 9.5 5.8 C10.16 5.8 10.7 6.34 10.7 7 Z M15.2 6.5 C15.2 7.16 14.66 7.7 14 7.7 C13.34 7.7 12.8 7.16 12.8 6.5 C12.8 5.84 13.34 5.3 14 5.3 C14.66 5.3 15.2 5.84 15.2 6.5 Z M18.7 10 C18.7 10.66 18.16 11.2 17.5 11.2 C16.84 11.2 16.3 10.66 16.3 10 C16.3 9.34 16.84 8.8 17.5 8.8 C18.16 8.8 18.7 9.34 18.7 10 Z","bell":"M6 17 L6 11 C6 7.7 8.7 5 12 5 C15.3 5 18 7.7 18 11 L18 17 M4 17 L20 17 M10 20 C10.5 21.2 13.5 21.2 14 20 M12 3 L12 5","speech":"M6 4 L18 4 C19.1 4 20 4.9 20 6 L20 14 C20 15.1 19.1 16 18 16 L11 16 L7 19.5 L7 16 L6 16 C4.9 16 4 15.1 4 14 L4 6 C4 4.9 4.9 4 6 4 Z M9.4 10 C9.4 10.5 9 10.9 8.5 10.9 C8 10.9 7.6 10.5 7.6 10 C7.6 9.5 8 9.1 8.5 9.1 C9 9.1 9.4 9.5 9.4 10 Z M12.9 10 C12.9 10.5 12.5 10.9 12 10.9 C11.5 10.9 11.1 10.5 11.1 10 C11.1 9.5 11.5 9.1 12 9.1 C12.5 9.1 12.9 9.5 12.9 10 Z M16.4 10 C16.4 10.5 16 10.9 15.5 10.9 C15 10.9 14.6 10.5 14.6 10 C14.6 9.5 15 9.1 15.5 9.1 C16 9.1 16.4 9.5 16.4 10 Z","library":"M4.8 4 L7.2 4 C7.64 4 8 4.36 8 4.8 L8 19.2 C8 19.64 7.64 20 7.2 20 L4.8 20 C4.36 20 4 19.64 4 19.2 L4 4.8 C4 4.36 4.36 4 4.8 4 Z M10.3 6 L12.7 6 C13.14 6 13.5 6.36 13.5 6.8 L13.5 19.2 C13.5 19.64 13.14 20 12.7 20 L10.3 20 C9.86 20 9.5 19.64 9.5 19.2 L9.5 6.8 C9.5 6.36 9.86 6 10.3 6 Z M15 7.2 L18.6 6.4 L21.2 19 L17.6 19.8 Z M4 8 L8 8 M9.5 10 L13.5 10","finance":"M20.5 12 C20.5 16.69 16.69 20.5 12 20.5 C7.31 20.5 3.5 16.69 3.5 12 C3.5 7.31 7.31 3.5 12 3.5 C16.69 3.5 20.5 7.31 20.5 12 Z M15 8.6 C14.2 7.6 13.1 7 12 7 C9.8 7 8 9.2 8 12 C8 14.8 9.8 17 12 17 C13.1 17 14.2 16.4 15 15.4 M6.5 10.8 L12 10.8 M6.5 13.2 L12 13.2","defense":"M12 3 L19.5 6 L19.5 11.5 C19.5 16 16.3 19.6 12 21 C7.7 19.6 4.5 16 4.5 11.5 L4.5 6 Z M9 12 L11.2 14.2 L15.3 10","career":"M5.5 7.5 L18.5 7.5 C19.6 7.5 20.5 8.4 20.5 9.5 L20.5 17.5 C20.5 18.6 19.6 19.5 18.5 19.5 L5.5 19.5 C4.4 19.5 3.5 18.6 3.5 17.5 L3.5 9.5 C3.5 8.4 4.4 7.5 5.5 7.5 Z M9 7.5 L9 5.5 C9 4.7 9.7 4 10.5 4 L13.5 4 C14.3 4 15 4.7 15 5.5 L15 7.5 M3.5 12.5 L20.5 12.5 M11 12.5 L11 14.5 L13 14.5 L13 12.5","lunch":"M18 12 C18 15.04 15.54 17.5 12.5 17.5 C9.46 17.5 7 15.04 7 12 C7 8.96 9.46 6.5 12.5 6.5 C15.54 6.5 18 8.96 18 12 Z M15.3 12 C15.3 13.55 14.05 14.8 12.5 14.8 C10.95 14.8 9.7 13.55 9.7 12 C9.7 10.45 10.95 9.2 12.5 9.2 C14.05 9.2 15.3 10.45 15.3 12 Z M4 4 L4 10 M2.8 4 L2.8 8.3 C2.8 9.3 3.3 10 4 10 C4.7 10 5.2 9.3 5.2 8.3 L5.2 4 M4 10 L4 20 M21 20 L21 4 C19.6 5.4 19.2 9 19.6 12 L21 12","break":"M5 9 L16 9 L16 15 C16 17.8 13.8 20 11 20 L10 20 C7.2 20 5 17.8 5 15 Z M16 11 L17.5 11 C18.9 11 20 12.1 20 13.5 C20 14.9 18.9 16 17.5 16 L16 16 M8.5 3.5 C9.5 4.5 7.5 5.5 8.5 6.5 M12.5 3.5 C13.5 4.5 11.5 5.5 12.5 6.5","choir":"M12 3 L12 3 C13.66 3 15 4.34 15 6 L15 10 C15 11.66 13.66 13 12 13 L12 13 C10.34 13 9 11.66 9 10 L9 6 C9 4.34 10.34 3 12 3 Z M6 11 C6 14.3 8.7 17 12 17 C15.3 17 18 14.3 18 11 M12 17 L12 21 M9 21 L15 21","club":"M12 3.5 L14.35 9.26 L20.56 9.72 L15.8 13.74 L17.29 19.78 L12 16.5 L6.71 19.78 L8.2 13.74 L3.44 9.72 L9.65 9.26 Z","help":"M9 17 C9 15 8 14 7.3 13 C6.5 11.9 6 10.6 6 9.2 C6 5.8 8.7 3 12 3 C15.3 3 18 5.8 18 9.2 C18 10.6 17.5 11.9 16.7 13 C16 14 15 15 15 17 Z M9.5 20 L14.5 20 M10.5 22 L13.5 22","traffic":"M11 2.5 L13 2.5 C14.66 2.5 16 3.84 16 5.5 L16 18.5 C16 20.16 14.66 21.5 13 21.5 L11 21.5 C9.34 21.5 8 20.16 8 18.5 L8 5.5 C8 3.84 9.34 2.5 11 2.5 Z M13.6 7 C13.6 7.88 12.88 8.6 12 8.6 C11.12 8.6 10.4 7.88 10.4 7 C10.4 6.12 11.12 5.4 12 5.4 C12.88 5.4 13.6 6.12 13.6 7 Z M13.6 12 C13.6 12.88 12.88 13.6 12 13.6 C11.12 13.6 10.4 12.88 10.4 12 C10.4 11.12 11.12 10.4 12 10.4 C12.88 10.4 13.6 11.12 13.6 12 Z M13.6 17 C13.6 17.88 12.88 18.6 12 18.6 C11.12 18.6 10.4 17.88 10.4 17 C10.4 16.12 11.12 15.4 12 15.4 C12.88 15.4 13.6 16.12 13.6 17 Z","city":"M3 21 L21 21 M5 21 L5 9 L11 9 L11 21 M11 21 L11 4 L19 4 L19 21 M14 8 L16 8 M14 12 L16 12 M14 16 L16 16 M7.5 13 L8.5 13 M7.5 17 L8.5 17","group":"M12 8 C12 9.66 10.66 11 9 11 C7.34 11 6 9.66 6 8 C6 6.34 7.34 5 9 5 C10.66 5 12 6.34 12 8 Z M3.5 19 C3.5 15.4 6 13.5 9 13.5 C12 13.5 14.5 15.4 14.5 19 M16 5.5 C17.7 5.5 19 6.8 19 8.5 C19 10.2 17.7 11.5 16 11.5 M17 13.8 C19.2 14.3 20.5 16.2 20.5 19","ui_home":"M4 10.5 L12 4 L20 10.5 L20 18.5 C20 19.6 19.1 20.5 18 20.5 L6 20.5 C4.9 20.5 4 19.6 4 18.5 Z M9.5 20.5 L9.5 15 L14.5 15 L14.5 20.5","ui_calendar":"M6.5 5 L17.5 5 C19.16 5 20.5 6.34 20.5 8 L20.5 17.5 C20.5 19.16 19.16 20.5 17.5 20.5 L6.5 20.5 C4.84 20.5 3.5 19.16 3.5 17.5 L3.5 8 C3.5 6.34 4.84 5 6.5 5 Z M3.5 10 L20.5 10 M8 3 L8 7 M16 3 L16 7 M7.5 14 L9 14 M11.25 14 L12.75 14 M15 14 L16.5 14 M7.5 17 L9 17 M11.25 17 L12.75 17","ui_swap":"M4 8 L18 8 M14.5 4.5 L18 8 L14.5 11.5 M20 16 L6 16 M9.5 12.5 L6 16 L9.5 19.5","ui_list":"M5.5 3.5 L8.5 3.5 C9.6 3.5 10.5 4.4 10.5 5.5 L10.5 8.5 C10.5 9.6 9.6 10.5 8.5 10.5 L5.5 10.5 C4.4 10.5 3.5 9.6 3.5 8.5 L3.5 5.5 C3.5 4.4 4.4 3.5 5.5 3.5 Z M15.5 3.5 L18.5 3.5 C19.6 3.5 20.5 4.4 20.5 5.5 L20.5 8.5 C20.5 9.6 19.6 10.5 18.5 10.5 L15.5 10.5 C14.4 10.5 13.5 9.6 13.5 8.5 L13.5 5.5 C13.5 4.4 14.4 3.5 15.5 3.5 Z M5.5 13.5 L8.5 13.5 C9.6 13.5 10.5 14.4 10.5 15.5 L10.5 18.5 C10.5 19.6 9.6 20.5 8.5 20.5 L5.5 20.5 C4.4 20.5 3.5 19.6 3.5 18.5 L3.5 15.5 C3.5 14.4 4.4 13.5 5.5 13.5 Z M15.5 13.5 L18.5 13.5 C19.6 13.5 20.5 14.4 20.5 15.5 L20.5 18.5 C20.5 19.6 19.6 20.5 18.5 20.5 L15.5 20.5 C14.4 20.5 13.5 19.6 13.5 18.5 L13.5 15.5 C13.5 14.4 14.4 13.5 15.5 13.5 Z","ui_gear":"M15 12 C15 13.66 13.66 15 12 15 C10.34 15 9 13.66 9 12 C9 10.34 10.34 9 12 9 C13.66 9 15 10.34 15 12 Z M12 2.8 L12 5.2 M12 18.8 L12 21.2 M2.8 12 L5.2 12 M18.8 12 L21.2 12 M5.5 5.5 L7.2 7.2 M16.8 16.8 L18.5 18.5 M5.5 18.5 L7.2 16.8 M16.8 7.2 L18.5 5.5 M18.8 12 C18.8 15.76 15.76 18.8 12 18.8 C8.24 18.8 5.2 15.76 5.2 12 C5.2 8.24 8.24 5.2 12 5.2 C15.76 5.2 18.8 8.24 18.8 12 Z","ui_dots":"M8 4 L16 4 C18.21 4 20 5.79 20 8 L20 16 C20 18.21 18.21 20 16 20 L8 20 C5.79 20 4 18.21 4 16 L4 8 C4 5.79 5.79 4 8 4 Z M8.5 12 L8.6 12 M12 12 L12.1 12 M15.4 12 L15.5 12","ui_back":"M19 12 L5 12 M11 6 L5 12 L11 18","ui_arrow":"M5 12 L19 12 M13 6 L19 12 L13 18","ui_refresh":"M20 11 C19.5 7 16.1 4 12 4 C7.6 4 4 7.6 4 12 C4 16.4 7.6 20 12 20 C15 20 17.6 18.4 19 16 M20 4 L20 11 L13 11","ui_filter":"M4 7 L14 7 M18 7 L20 7 M4 17 L6 17 M10 17 L20 17 M18 7 C18 8.1 17.1 9 16 9 C14.9 9 14 8.1 14 7 C14 5.9 14.9 5 16 5 C17.1 5 18 5.9 18 7 Z M10 17 C10 18.1 9.1 19 8 19 C6.9 19 6 18.1 6 17 C6 15.9 6.9 15 8 15 C9.1 15 10 15.9 10 17 Z","ui_image":"M6.5 4.5 L17.5 4.5 C19.16 4.5 20.5 5.84 20.5 7.5 L20.5 16.5 C20.5 18.16 19.16 19.5 17.5 19.5 L6.5 19.5 C4.84 19.5 3.5 18.16 3.5 16.5 L3.5 7.5 C3.5 5.84 4.84 4.5 6.5 4.5 Z M3.5 16 L8.5 11 L13 15.5 L15.5 13 L20.5 18 M17.1 9 C17.1 9.88 16.38 10.6 15.5 10.6 C14.62 10.6 13.9 9.88 13.9 9 C13.9 8.12 14.62 7.4 15.5 7.4 C16.38 7.4 17.1 8.12 17.1 9 Z","ui_plus":"M12 5 L12 19 M5 12 L19 12","ui_link":"M10 14 L14 10 M8.5 11.5 L6.5 13.5 C5 15 5 17.5 6.5 19 C8 20.5 10.5 20.5 12 19 L14 17 M15.5 12.5 L17.5 10.5 C19 9 19 6.5 17.5 5 C16 3.5 13.5 3.5 12 5 L10 7","ui_palette":"M12 3 C7 3 3 6.8 3 11.5 C3 16.2 7 20 11.5 20 C13 20 13.5 19 13 17.8 C12.4 16.4 13.3 15 14.8 15 L17 15 C19.2 15 21 13.2 21 11 C21 6.6 17 3 12 3 Z M9.2 10 C9.2 10.66 8.66 11.2 8 11.2 C7.34 11.2 6.8 10.66 6.8 10 C6.8 9.34 7.34 8.8 8 8.8 C8.66 8.8 9.2 9.34 9.2 10 Z M13.2 7 C13.2 7.66 12.66 8.2 12 8.2 C11.34 8.2 10.8 7.66 10.8 7 C10.8 6.34 11.34 5.8 12 5.8 C12.66 5.8 13.2 6.34 13.2 7 Z M17.2 9.5 C17.2 10.16 16.66 10.7 16 10.7 C15.34 10.7 14.8 10.16 14.8 9.5 C14.8 8.84 15.34 8.3 16 8.3 C16.66 8.3 17.2 8.84 17.2 9.5 Z","ui_school":"M2.5 9 L12 4.5 L21.5 9 L12 13.5 Z M6.5 11 L6.5 16 C6.5 17.5 9 19 12 19 C15 19 17.5 17.5 17.5 16 L17.5 11 M21.5 9 L21.5 14"},"map":[["обед","lunch"],["soogi","lunch"],["перемена","break"],["vahetund","break"],["хор","choir"],["koor","choir"],["кружок","club"],["ringitund","club"],["эстонск","estonian"],["eesti","estonian"],["русск","russian"],["vene","russian"],["англ","english"],["inglise","english"],["немец","german"],["saksa","german"],["литератур","literature"],["kirjandus","literature"],["эконом","chart"],["majandus","chart"],["планиметр","geometry"],["planimeetria","geometry"],["математ","math"],["matem","math"],["mat-ka","math"],["истори","history"],["ajalugu","history"],["обществ","society"],["uhiskond","society"],["семье","family"],["perekonna","family"],["человек","human"],["inimese","human"],["бассейн","swim"],["bassein","swim"],["физкульт","pe"],["физра","pe"],["kehali","pe"],["liikumis","pe"],["трениров","stopwatch"],["treening","stopwatch"],["спорт","stopwatch"],["sport","stopwatch"],["физик","physics"],["fuusika","physics"],["хими","chemistry"],["keemi","chemistry"],["биолог","biology"],["bioloogia","biology"],["географ","geography"],["geograafia","geography"],["природ","nature"],["loodusope","nature"],["естеств","science"],["loodusteadus","science"],["музык","music"],["muusika","music"],["программ","code"],["programmeerim","code"],["информат","computer"],["arvuti","computer"],["технолог","tech"],["трудов","tech"],["kasitoo","tech"],["tehnoloogia","tech"],["tooopetus","tech"],["изо","art"],["kunst","art"],["классный","bell"],["klassijuhat","bell"],["логопед","speech"],["logopeed","speech"],["библиот","library"],["raamatukogu","library"],["финанс","finance"],["rahatarkus","finance"],["оборона","defense"],["riigikaitse","defense"],["профориент","career"],["karjaari","career"],["исследоват","science"],["uurimistoo","science"],["дорожн","traffic"],["liiklus","traffic"],["таллинн","city"],["kodulinn","city"],["помощь","help"],["opiabi","help"],["цифров","computer"],["digioskus","computer"],["it ","computer"],["самостоят","book"],["практик","tech"],["специалист","group"],["tugispetsialist","group"],["продлён","group"],["pikapaeva","group"]]};
-const DICT = {"ru":[["uussisserandaja","Эстонский (доп.)"],["soogi","Обед"],["ouevahetund","Перемена"],["vahetund","Перемена"],["koor","Хор"],["ringitund","Кружок"],["inimeseopetus+keh","Человековедение + физра"],["eesti kirjandus","Эстонская литература"],["vene keel ja kultuur","Русский язык и культура"],["vene keel","Русский язык"],["arialane inglise","Деловой английский"],["inglise","Английский"],["saksa","Немецкий"],["eesti keel","Эстонский язык"],["suuline eesti","Эстонский язык"],["praktilise eesti","Эстонский язык"],["kirjandus","Литература"],["majandusmatemaatika","Эконом. математика"],["matemaatika","Математика"],["mat-ka","Математика"],["planimeetria","Планиметрия"],["ajalugu","История"],["uhiskonnaopetus","Обществоведение"],["inimeseopetus","Человековедение"],["perekonnaopetus","Семьеведение"],["fuusika","Физика"],["keemi","Химия"],["elukeemia","Химия"],["bioloogia","Биология"],["geograafia","География"],["loodusopetus","Природоведение"],["loodusteadused","Естествознание"],["bassein","Бассейн"],["kehali","Физкультура"],["liikumisopetus","Физкультура"],["loovliikumine","Физкультура"],["treening","Тренировка"],["sport","Спорт"],["muusika","Музыка"],["arvuti","Информатика"],["programmeerim","Программирование"],["kasitoo","Технология"],["tehnoloogia","Технология"],["tooopetus","Трудовое обучение"],["toiduainete","Технология"],["kunst","ИЗО"],["klassijuhat","Классный час"],["logopeed","Логопед"],["opiabi","Учебная помощь"],["tugispetsialist","Специалисты поддержки"],["pikapaeva","Продлёнка"],["raamatukogu","Библиотека"],["rahatarkus","Финансовая грамотность"],["riigikaitse","Гос. оборона"],["karjaari","Профориентация"],["uurimistoo","Исследовательская работа"],["kodulinn","Родной город Таллинн"],["liiklus","Правила дорожного движения"],["ruhmajuhendaja","Классный час"],["digioskus","Цифровые навыки"],["iseseisev","Самостоятельная работа"],["praktika","Практика"]]};
+const DICT = {"ru":[["uussisserandaja","Эстонский (доп.)"],["soogi","Обед"],["ouevahetund","Перемена"],["vahetund","Перемена"],["koor","Хор"],["ringitund","Кружок"],["inimeseopetus+keh","Человековедение + физра"],["eesti kirjandus","Эстонская литература"],["vene keel ja kultuur","Русский язык и культура"],["vene keel","Русский язык"],["arialane inglise","Деловой английский"],["inglise","Английский"],["saksa","Немецкий"],["eesti keel","Эстонский язык"],["suuline eesti","Эстонский язык"],["praktilise eesti","Эстонский язык"],["kirjandus","Литература"],["majandusmatemaatika","Эконом. математика"],["matemaatika","Математика"],["mat-ka","Математика"],["planimeetria","Планиметрия"],["ajalugu","История"],["uhiskonnaopetus","Обществоведение"],["inimeseopetus","Человековедение"],["perekonnaopetus","Семьеведение"],["fuusika","Физика"],["keemi","Химия"],["elukeemia","Химия"],["bioloogia","Биология"],["geograafia","География"],["loodusopetus","Природоведение"],["loodusteadused","Естествознание"],["bassein","Бассейн"],["kehali","Физкультура"],["liikumisopetus","Физкультура"],["loovliikumine","Физкультура"],["treening","Тренировка"],["sport","Спорт"],["muusika","Музыка"],["arvuti","Информатика"],["programmeerim","Программирование"],["kasitoo","Технология"],["tehnoloogia","Технология"],["tooopetus","Трудовое обучение"],["toiduainete","Технология"],["kunst","ИЗО"],["klassijuhat","Классный час"],["logopeed","Логопед"],["opiabi","Учебная помощь"],["tugispetsialist","Специалисты поддержки"],["pikapaeva","Продлёнка"],["raamatukogu","Библиотека"],["rahatarkus","Финансовая грамотность"],["riigikaitse","Гос. оборона"],["karjaari","Профориентация"],["uurimistoo","Исследовательская работа"],["kodulinn","Родной город Таллинн"],["liiklus","Правила дорожного движения"],["ruhmajuhendaja","Классный час"],["digioskus","Цифровые навыки"],["iseseisev","Самостоятельная работа"],["praktika","Практика"]],"en":[["uussisserandaja","Estonian (extra)"],["soogi","Lunch"],["ouevahetund","Break"],["vahetund","Break"],["koor","Choir"],["ringitund","Club"],["inimeseopetus+keh","Human studies + PE"],["eesti kirjandus","Estonian literature"],["vene keel ja kultuur","Russian language & culture"],["vene keel","Russian"],["arialane inglise","Business English"],["inglise","English"],["saksa","German"],["eesti keel","Estonian"],["suuline eesti","Estonian"],["praktilise eesti","Estonian"],["kirjandus","Literature"],["majandusmatemaatika","Business maths"],["matemaatika","Maths"],["mat-ka","Maths"],["planimeetria","Plane geometry"],["ajalugu","History"],["uhiskonnaopetus","Social studies"],["inimeseopetus","Human studies"],["perekonnaopetus","Family studies"],["fuusika","Physics"],["keemi","Chemistry"],["elukeemia","Chemistry"],["bioloogia","Biology"],["geograafia","Geography"],["loodusopetus","Nature studies"],["loodusteadused","Science"],["bassein","Swimming"],["kehali","PE"],["liikumisopetus","PE"],["loovliikumine","PE"],["treening","Training"],["sport","Sport"],["muusika","Music"],["arvuti","Computer science"],["programmeerim","Programming"],["kasitoo","Technology"],["tehnoloogia","Technology"],["tooopetus","Crafts"],["toiduainete","Technology"],["kunst","Art"],["klassijuhat","Class hour"],["logopeed","Speech therapy"],["opiabi","Learning support"],["tugispetsialist","Support specialists"],["pikapaeva","After-school group"],["raamatukogu","Library"],["rahatarkus","Financial literacy"],["riigikaitse","National defence"],["karjaari","Career guidance"],["uurimistoo","Research work"],["kodulinn","Hometown Tallinn"],["liiklus","Traffic rules"],["ruhmajuhendaja","Class hour"],["digioskus","Digital skills"],["iseseisev","Independent study"],["praktika","Practice"]]};
+
+// ================= ЯЗЫКИ: ru / et / en =================
+const L = {
+  ru: { now: "СЕЙЧАС · ДО", next: "СЛЕДУЮЩИЙ УРОК", later: "ДАЛЬШЕ", room: "каб.", changed: "замена", removed: "отменён", lesson: "-й урок", until: "до",
+    last: "Это последний урок", today: "Сегодня", tomorrow: "Завтра", days: ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"],
+    noNet: "Нет связи с EduPage", noNetSub: "Проверь интернет. Виджет попробует снова.", notLoaded: "Расписание ещё не загружалось.",
+    pickClass: "Выбери класс", pickClassSub: "Открой скрипт в Scriptable → «Класс и группы»", empty: "Уроков пока нет", emptySub: "на ближайшие две недели пусто",
+    notif: "Замены в расписании", school: "Школа", cls: "Класс",
+    menu: ["Класс и группы", "Школа (ссылка EduPage)", "Тема", "Фото фона", "Убрать фото", "Стиль: прозрачный экран Домой", "Стиль: обычный (цвета и фото)",
+      "Предпросмотр: средний", "Предпросмотр: маленький", "Предпросмотр: большой", "Обновить сейчас", "Язык / Keel / Language"],
+    group: "Твоя группа", allGroups: "Все группы", link: "Ссылка на расписание", linkMsg: "Любая ссылка EduPage, например https://mustamae-techno.edupage.org/timetable/",
+    open: "Открыть", cancel: "Отмена", notLink: "Это не ссылка на EduPage", theme: "Тема", error: "Ошибка" },
+  et: { now: "PRAEGU · KUNI", next: "JÄRGMINE TUND", later: "EDASI", room: "ruum", changed: "asendus", removed: "jääb ära", lesson: ". tund", until: "kuni",
+    last: "See on viimane tund", today: "Täna", tomorrow: "Homme", days: ["Pühapäev", "Esmaspäev", "Teisipäev", "Kolmapäev", "Neljapäev", "Reede", "Laupäev"],
+    noNet: "EduPage ei vasta", noNetSub: "Kontrolli internetti. Vidin proovib uuesti.", notLoaded: "Tunniplaani pole veel laaditud.",
+    pickClass: "Vali klass", pickClassSub: "Ava skript Scriptable'is → «Klass ja rühmad»", empty: "Tunde pole", emptySub: "järgmisel kahel nädalal tunde pole",
+    notif: "Asendused tunniplaanis", school: "Kool", cls: "Klass",
+    menu: ["Klass ja rühmad", "Kool (EduPage'i link)", "Teema", "Taustapilt", "Eemalda pilt", "Stiil: läbipaistev avaekraan", "Stiil: tavaline (värvid ja pilt)",
+      "Eelvaade: keskmine", "Eelvaade: väike", "Eelvaade: suur", "Uuenda kohe", "Язык / Keel / Language"],
+    group: "Sinu rühm", allGroups: "Kõik rühmad", link: "Tunniplaani link", linkMsg: "Iga EduPage'i link, nt https://mustamae-techno.edupage.org/timetable/",
+    open: "Ava", cancel: "Loobu", notLink: "See ei ole EduPage'i link", theme: "Teema", error: "Viga" },
+  en: { now: "NOW · UNTIL", next: "NEXT LESSON", later: "NEXT UP", room: "room", changed: "changed", removed: "cancelled", lesson: " lesson", until: "until",
+    last: "This is the last lesson", today: "Today", tomorrow: "Tomorrow", days: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+    noNet: "Can't reach EduPage", noNetSub: "Check the internet. The widget will retry.", notLoaded: "Timetable not loaded yet.",
+    pickClass: "Pick your class", pickClassSub: "Open the script in Scriptable → “Class & groups”", empty: "No lessons", emptySub: "nothing in the next two weeks",
+    notif: "Timetable changes", school: "School", cls: "Class",
+    menu: ["Class & groups", "School (EduPage link)", "Theme", "Background photo", "Remove photo", "Style: clear Home Screen", "Style: normal (colours & photo)",
+      "Preview: medium", "Preview: small", "Preview: large", "Refresh now", "Язык / Keel / Language"],
+    group: "Your group", allGroups: "All groups", link: "Timetable link", linkMsg: "Any EduPage link, e.g. https://mustamae-techno.edupage.org/timetable/",
+    open: "Open", cancel: "Cancel", notLink: "That's not an EduPage link", theme: "Theme", error: "Error" },
+};
+const S = () => L[settings.lang] || L.ru;
+const lessonNo = (p) => (settings.lang === "en" ? ordinal(p) + " lesson" : p + S().lesson);
+function ordinal(n) { const k = Number(n); if (!isFinite(k)) return n; const s = ["th", "st", "nd", "rd"], v = k % 100; return k + (s[(v - 20) % 10] || s[v] || s[0]); }
 
 // ================= ТЕМЫ (как в приложении) =================
 const PRESETS = [
@@ -69,11 +103,11 @@ const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); r
 const atTime = (ds, hm) => { const [y, mo, da] = ds.split("-").map(Number); const [h, mi] = hm.split(":").map(Number); return new Date(y, mo - 1, da, h, mi); };
 const hmText = (hm) => hm.replace(/^0(\d)/, "$1");
 const schoolYear = (d) => (d.getMonth() >= 7 ? d.getFullYear() : d.getFullYear() - 1);
-const DAY_FULL = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
+
 function dayLabel(ds, now) {
   const a = new Date(now); a.setHours(0, 0, 0, 0);
   const diff = Math.round((atTime(ds, "00:00") - a) / 86400e3);
-  return diff === 0 ? "Сегодня" : diff === 1 ? "Завтра" : DAY_FULL[atTime(ds, "00:00").getDay()];
+  return diff === 0 ? S().today : diff === 1 ? S().tomorrow : S().days[atTime(ds, "00:00").getDay()];
 }
 
 // ================= EDUPAGE =================
@@ -162,9 +196,10 @@ async function loadCurrent(cls, force) {
 // ================= ПЕРЕВОД, ИКОНКИ, УРОКИ =================
 const plain = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const subjectName = (raw) => {
-  if (settings.lang !== "ru") return raw;
+  const table = DICT[settings.lang];
+  if (!table) return raw;
   const p = plain(raw);
-  for (const [k, ru] of DICT.ru) if (p.includes(k)) return ru;
+  for (const [k, v] of table) if (p.includes(k)) return v;
   return raw;
 };
 const iconFor = (name) => { const p = plain(name); for (const [k, i] of ICONS.map) if (p.includes(plain(k))) return i; return "book"; };
@@ -293,7 +328,7 @@ function tile(stack, st, T, size) {
 
 function mainBlock(w, st, T, big, now) {
   const l = st.lesson;
-  txt(w, st.now ? `СЕЙЧАС · ДО ${l.endText}` : l.isBreak ? "ДАЛЬШЕ" : "СЛЕДУЮЩИЙ УРОК", 9, T.muted, "heavy");
+  txt(w, st.now ? `${S().now} ${l.endText}` : l.isBreak ? S().later : S().next, 9, T.muted, "heavy");
   w.addSpacer(6);
   const row = w.addStack();
   row.centerAlignContent();
@@ -304,15 +339,15 @@ function mainBlock(w, st, T, big, now) {
   txt(col, l.subject, big ? 16 : 14, T.text, "heavy", 2);
   col.addSpacer(3);
   const chips = col.addStack();
-  if (CLEAR) txt(chips, [l.room && `каб. ${l.room}`, l.changed && "замена"].filter(Boolean).join(" · "), 10, T.muted, "semibold");
+  if (CLEAR) txt(chips, [l.room && `${S().room} ${l.room}`, l.changed && S().changed].filter(Boolean).join(" · "), 10, T.muted, "semibold");
   else {
-    if (l.room) { chip(chips, `каб. ${l.room}`, T.card2, T.text); chips.addSpacer(4); }
-    if (l.changed) chip(chips, "замена", T.accent, T.onAccent);
+    if (l.room) { chip(chips, `${S().room} ${l.room}`, T.card2, T.text); chips.addSpacer(4); }
+    if (l.changed) chip(chips, S().changed, T.accent, T.onAccent);
   }
   w.addSpacer();
   txt(w, `${l.startText} – ${l.endText}`, big ? 30 : 24, T.text, "heavy");
-  const per = l.isBreak ? "" : ` · ${l.period}-й урок`;
-  txt(w, st.now ? `до ${l.endText}${per}` : `${dayLabel(l.date, now)}${per}`, 10, T.muted, "semibold");
+  const per = l.isBreak ? "" : ` · ${lessonNo(l.period)}`;
+  txt(w, st.now ? `${S().until} ${l.endText}${per}` : `${dayLabel(l.date, now)}${per}`, 10, T.muted, "semibold");
 }
 
 function nextPanel(stack, st, T, count) {
@@ -320,9 +355,9 @@ function nextPanel(stack, st, T, count) {
   p.layoutVertically();
   if (!CLEAR) { p.backgroundColor = T.card2; p.cornerRadius = 16; p.setPadding(10, 10, 10, 10); }
   else p.setPadding(2, 6, 2, 0);
-  txt(p, "ДАЛЬШЕ", 9, T.muted, "heavy");
+  txt(p, S().later, 9, T.muted, "heavy");
   p.addSpacer(6);
-  if (!st.rest.length) txt(p, "Это последний урок", 11, T.text, "bold", 2);
+  if (!st.rest.length) txt(p, S().last, 11, T.text, "bold", 2);
   st.rest.slice(0, count).forEach((n, i) => {
     const r = p.addStack();
     r.topAlignContent();
@@ -331,7 +366,7 @@ function nextPanel(stack, st, T, count) {
     r.addSpacer(6);
     const c = r.addStack();
     c.layoutVertically();
-    txt(c, n.subject + (n.changed ? " · замена" : ""), 11, T.text, "heavy");
+    txt(c, n.subject + (n.changed ? ` · ${S().changed}` : ""), 11, T.text, "heavy");
     txt(c, n.startText + (n.room ? ` · ${n.room}` : ""), 9, T.muted, "semibold");
     if (i < count - 1) p.addSpacer(6);
   });
@@ -394,8 +429,8 @@ async function notifyChanges(base, cls, items) {
   const fresh = ch.filter((it) => !seen.includes(key(it)) && horizon.includes(it.date));
   if (!fresh.length) return;
   const n = new Notification();
-  n.title = `Замены в расписании · ${cls.name}`;
-  n.body = fresh.slice(0, 6).map((it) => `${dayLabel(it.date, now)}, ${hmText(it.starttime)}: ${subjectName(base.subjects[it.subjectid] || it.name || "Урок")}${it.removed ? " — отменён" : " — замена"}`).join("\n");
+  n.title = `${S().notif} · ${cls.name}`;
+  n.body = fresh.slice(0, 6).map((it) => `${dayLabel(it.date, now)}, ${hmText(it.starttime)}: ${subjectName(base.subjects[it.subjectid] || it.name || "Урок")}${it.removed ? " — " + S().removed : " — " + S().changed}`).join("\n");
   n.threadIdentifier = "uroki-changes";
   await n.schedule();
 }
@@ -404,16 +439,16 @@ async function notifyChanges(base, cls, items) {
 async function render(family, force) {
   const T = theme();
   let base;
-  try { base = await loadBase(false); } catch (e) { return messageWidget(T, family, "Нет связи с EduPage", "Проверь интернет. Виджет попробует снова."); }
+  try { base = await loadBase(false); } catch (e) { return messageWidget(T, family, S().noNet, S().noNetSub); }
   const want = PARAM.replace(/clear|прозрачн\S*/gi, "").trim().toLowerCase().replace(/\s+/g, "");
   const cls = (want && base.classes.find((c) => c.name.toLowerCase().replace(/\s+/g, "") === want)) || base.classes.find((c) => c.id === settings.classId);
-  if (!cls) return messageWidget(T, family, "Выбери класс", "Открой скрипт в Scriptable → «Класс и группы»");
+  if (!cls) return messageWidget(T, family, S().pickClass, S().pickClassSub);
   let cur;
-  try { cur = await loadCurrent(cls, force); } catch (e) { return messageWidget(T, family, "Нет связи с EduPage", "Расписание ещё не загружалось."); }
+  try { cur = await loadCurrent(cls, force); } catch (e) { return messageWidget(T, family, S().noNet, S().notLoaded); }
   if (!cur.offline) { try { await notifyChanges(base, cls, cur.items); } catch (e) {} }
   const now = new Date();
   const st = computeState(buildLessons(base, cls, cur.items), now);
-  if (!st) return messageWidget(T, family, "Уроков пока нет", `${cls.name} · на ближайшие две недели пусто`);
+  if (!st) return messageWidget(T, family, S().empty, `${cls.name} · ${S().emptySub}`);
   return buildWidget(st, T, family, now);
 }
 
@@ -422,22 +457,21 @@ async function pick(title, message, options) {
   a.title = title;
   if (message) a.message = message;
   options.forEach((o) => a.addAction(o));
-  a.addCancelAction("Отмена");
+  a.addCancelAction(S().cancel);
   return a.presentSheet();
 }
 
 async function menu() {
   while (true) {
-    const i = await pick("Уроки", `Школа: ${settings.school}${settings.className ? "\nКласс: " + settings.className : ""}`, [
-      "Класс и группы", "Школа (ссылка EduPage)", "Тема", "Фото фона", "Убрать фото",
-      settings.clear ? "Стиль: обычный (цвета и фото)" : "Стиль: прозрачный экран Домой",
-      "Предпросмотр: средний", "Предпросмотр: маленький", "Предпросмотр: большой", "Обновить сейчас",
+    const M = S().menu;
+    const i = await pick("Уроki".replace("ki", "ки"), `${S().school}: ${settings.school}${settings.className ? "\n" + S().cls + ": " + settings.className : ""}`, [
+      M[0], M[1], M[2], M[3], M[4], settings.clear ? M[6] : M[5], M[7], M[8], M[9], M[10], M[11],
     ]);
     if (i < 0) return;
     try {
       if (i === 0) {
         const base = await loadBase(false);
-        const j = await pick("Класс", "", base.classes.map((c) => (c.id === settings.classId ? "✓ " : "") + c.name));
+        const j = await pick(S().cls, "", base.classes.map((c) => (c.id === settings.classId ? "✓ " : "") + c.name));
         if (j < 0) continue;
         settings.classId = base.classes[j].id;
         settings.className = base.classes[j].name;
@@ -446,28 +480,28 @@ async function menu() {
         for (const d of Object.keys(divs)) {
           if (divs[d].names.length < 2) continue;
           const subj = [...new Set(divs[d].subjects.map(subjectName))].slice(0, 3).join(", ");
-          const g = await pick("Твоя группа", subj, [...divs[d].names, "Все группы"]);
+          const g = await pick(S().group, subj, [...divs[d].names, S().allGroups]);
           if (g >= 0 && g < divs[d].names.length) settings.groups[settings.classId][d] = divs[d].names[g];
           else if (g >= 0) delete settings.groups[settings.classId][d];
         }
         saveSettings();
       } else if (i === 1) {
         const a = new Alert();
-        a.title = "Ссылка на расписание";
-        a.message = "Любая ссылка EduPage, например https://mustamae-techno.edupage.org/timetable/";
+        a.title = S().link;
+        a.message = S().linkMsg;
         a.addTextField("https://…edupage.org/timetable/", "");
-        a.addAction("Открыть");
-        a.addCancelAction("Отмена");
+        a.addAction(S().open);
+        a.addCancelAction(S().cancel);
         if ((await a.presentAlert()) < 0) continue;
         const p = parseEduLink(a.textFieldValue(0));
-        if (!p) { const e = new Alert(); e.title = "Это не ссылка на EduPage"; e.addAction("OK"); await e.present(); continue; }
+        if (!p) { const e = new Alert(); e.title = S().notLink; e.addAction("OK"); await e.present(); continue; }
         settings.school = p.host;
         settings.classId = p.classId || null;
         settings.className = "";
         saveSettings();
         await loadBase(true);
       } else if (i === 2) {
-        const j = await pick("Тема", "", PRESETS.map((p) => (p.id === settings.theme ? "✓ " : "") + p.name));
+        const j = await pick(S().theme, "", PRESETS.map((p) => (p.id === settings.theme ? "✓ " : "") + p.name));
         if (j >= 0) { settings.theme = PRESETS[j].id; delete settings.customTheme; saveSettings(); }
       } else if (i === 3) {
         const img = await Photos.fromLibrary();
@@ -486,6 +520,9 @@ async function menu() {
         const w = await render(fam, false);
         if (fam === "small") await w.presentSmall(); else if (fam === "large") await w.presentLarge(); else await w.presentMedium();
         return;
+      } else if (i === 10) {
+        const j = await pick("Язык / Keel / Language", "", ["Русский", "Eesti", "English"]);
+        if (j >= 0) { settings.lang = ["ru", "et", "en"][j]; saveSettings(); }
       } else if (i === 9) {
         await loadBase(true);
         const base = await loadBase(false);
@@ -493,7 +530,7 @@ async function menu() {
         if (cls) await loadCurrent(cls, true);
       }
     } catch (e) {
-      const a = new Alert(); a.title = "Ошибка"; a.message = String(e); a.addAction("OK"); await a.present();
+      const a = new Alert(); a.title = S().error; a.message = String(e); a.addAction("OK"); await a.present();
     }
   }
 }

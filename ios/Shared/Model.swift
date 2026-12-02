@@ -251,10 +251,10 @@ enum EduPage {
     }
 
     // Словарь и иконки из веб-версии
-    static let dict: [[String]] = {
+    static let dicts: [String: [[String]]] = {
         guard let u = Bundle.main.url(forResource: "dict", withExtension: "json"), let d = try? Data(contentsOf: u),
-              let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return [] }
-        return o["ru"] as? [[String]] ?? []
+              let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return [:] }
+        return ["ru": o["ru"] as? [[String]] ?? [], "en": o["en"] as? [[String]] ?? []]
     }()
     static let icons: (paths: [String: String], map: [[String]]) = {
         guard let u = Bundle.main.url(forResource: "icons", withExtension: "json"), let d = try? Data(contentsOf: u),
@@ -263,9 +263,9 @@ enum EduPage {
     }()
 
     static func subjectName(_ raw: String, _ lang: String) -> String {
-        guard lang == "ru" else { return raw }
+        guard let table = dicts[lang] else { return raw }
         let p = plain(raw)
-        return dict.first { $0.count == 2 && p.contains($0[0]) }?[1] ?? raw
+        return table.first { $0.count == 2 && p.contains($0[0]) }?[1] ?? raw
     }
     static func iconFor(_ name: String) -> String {
         let p = plain(name)

@@ -230,10 +230,12 @@ class Repo(private val ctx: Context) {
         (0 until m.length()).map { m.getJSONArray(it).let { p -> plain(p.getString(0)) to p.getString(1) } }
     }
 
+    private val enPairs by lazy { runCatching { pairs("en") }.getOrDefault(emptyList()) }
+
     fun subjectName(raw: String, lang: String): String {
-        if (lang != "ru") return raw
+        val table = when (lang) { "ru" -> ruPairs; "en" -> enPairs; else -> return raw }
         val p = plain(raw)
-        return ruPairs.firstOrNull { p.contains(it.first) }?.second ?: raw
+        return table.firstOrNull { p.contains(it.first) }?.second ?: raw
     }
 
     fun iconFor(name: String): String {

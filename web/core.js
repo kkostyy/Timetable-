@@ -154,9 +154,10 @@ export const plain = (s) => String(s || "").toLowerCase().normalize("NFD").repla
 
 export function makeDict(dict, icons) {
   const subjectName = (raw, lang) => {
-    if (lang !== "ru") return raw;
+    const table = lang === "ru" ? dict.ru : lang === "en" ? dict.en : null;
+    if (!table) return raw;
     const p = plain(raw);
-    for (const [k, ru] of dict.ru) if (p.includes(k)) return ru;
+    for (const [k, v] of table) if (p.includes(k)) return v;
     return raw;
   };
   const iconFor = (name) => {

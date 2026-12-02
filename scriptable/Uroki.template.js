@@ -17,6 +17,40 @@ const NOTIFY_CHANGES = true;
 const ICONS = /*ICONS*/null;
 const DICT = /*DICT*/null;
 
+// ================= ЯЗЫКИ: ru / et / en =================
+const L = {
+  ru: { now: "СЕЙЧАС · ДО", next: "СЛЕДУЮЩИЙ УРОК", later: "ДАЛЬШЕ", room: "каб.", changed: "замена", removed: "отменён", lesson: "-й урок", until: "до",
+    last: "Это последний урок", today: "Сегодня", tomorrow: "Завтра", days: ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"],
+    noNet: "Нет связи с EduPage", noNetSub: "Проверь интернет. Виджет попробует снова.", notLoaded: "Расписание ещё не загружалось.",
+    pickClass: "Выбери класс", pickClassSub: "Открой скрипт в Scriptable → «Класс и группы»", empty: "Уроков пока нет", emptySub: "на ближайшие две недели пусто",
+    notif: "Замены в расписании", school: "Школа", cls: "Класс",
+    menu: ["Класс и группы", "Школа (ссылка EduPage)", "Тема", "Фото фона", "Убрать фото", "Стиль: прозрачный экран Домой", "Стиль: обычный (цвета и фото)",
+      "Предпросмотр: средний", "Предпросмотр: маленький", "Предпросмотр: большой", "Обновить сейчас", "Язык / Keel / Language"],
+    group: "Твоя группа", allGroups: "Все группы", link: "Ссылка на расписание", linkMsg: "Любая ссылка EduPage, например https://mustamae-techno.edupage.org/timetable/",
+    open: "Открыть", cancel: "Отмена", notLink: "Это не ссылка на EduPage", theme: "Тема", error: "Ошибка" },
+  et: { now: "PRAEGU · KUNI", next: "JÄRGMINE TUND", later: "EDASI", room: "ruum", changed: "asendus", removed: "jääb ära", lesson: ". tund", until: "kuni",
+    last: "See on viimane tund", today: "Täna", tomorrow: "Homme", days: ["Pühapäev", "Esmaspäev", "Teisipäev", "Kolmapäev", "Neljapäev", "Reede", "Laupäev"],
+    noNet: "EduPage ei vasta", noNetSub: "Kontrolli internetti. Vidin proovib uuesti.", notLoaded: "Tunniplaani pole veel laaditud.",
+    pickClass: "Vali klass", pickClassSub: "Ava skript Scriptable'is → «Klass ja rühmad»", empty: "Tunde pole", emptySub: "järgmisel kahel nädalal tunde pole",
+    notif: "Asendused tunniplaanis", school: "Kool", cls: "Klass",
+    menu: ["Klass ja rühmad", "Kool (EduPage'i link)", "Teema", "Taustapilt", "Eemalda pilt", "Stiil: läbipaistev avaekraan", "Stiil: tavaline (värvid ja pilt)",
+      "Eelvaade: keskmine", "Eelvaade: väike", "Eelvaade: suur", "Uuenda kohe", "Язык / Keel / Language"],
+    group: "Sinu rühm", allGroups: "Kõik rühmad", link: "Tunniplaani link", linkMsg: "Iga EduPage'i link, nt https://mustamae-techno.edupage.org/timetable/",
+    open: "Ava", cancel: "Loobu", notLink: "See ei ole EduPage'i link", theme: "Teema", error: "Viga" },
+  en: { now: "NOW · UNTIL", next: "NEXT LESSON", later: "NEXT UP", room: "room", changed: "changed", removed: "cancelled", lesson: " lesson", until: "until",
+    last: "This is the last lesson", today: "Today", tomorrow: "Tomorrow", days: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+    noNet: "Can't reach EduPage", noNetSub: "Check the internet. The widget will retry.", notLoaded: "Timetable not loaded yet.",
+    pickClass: "Pick your class", pickClassSub: "Open the script in Scriptable → “Class & groups”", empty: "No lessons", emptySub: "nothing in the next two weeks",
+    notif: "Timetable changes", school: "School", cls: "Class",
+    menu: ["Class & groups", "School (EduPage link)", "Theme", "Background photo", "Remove photo", "Style: clear Home Screen", "Style: normal (colours & photo)",
+      "Preview: medium", "Preview: small", "Preview: large", "Refresh now", "Язык / Keel / Language"],
+    group: "Your group", allGroups: "All groups", link: "Timetable link", linkMsg: "Any EduPage link, e.g. https://mustamae-techno.edupage.org/timetable/",
+    open: "Open", cancel: "Cancel", notLink: "That's not an EduPage link", theme: "Theme", error: "Error" },
+};
+const S = () => L[settings.lang] || L.ru;
+const lessonNo = (p) => (settings.lang === "en" ? ordinal(p) + " lesson" : p + S().lesson);
+function ordinal(n) { const k = Number(n); if (!isFinite(k)) return n; const s = ["th", "st", "nd", "rd"], v = k % 100; return k + (s[(v - 20) % 10] || s[v] || s[0]); }
+
 // ================= ТЕМЫ (как в приложении) =================
 const PRESETS = [
   { id: "coffee", name: "Кофе", bg: "#14100C", card: "#221B15", brown: "#8A6A48", accent: "#FDE58A", text: "#FFFFFF" },
@@ -69,11 +103,11 @@ const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); r
 const atTime = (ds, hm) => { const [y, mo, da] = ds.split("-").map(Number); const [h, mi] = hm.split(":").map(Number); return new Date(y, mo - 1, da, h, mi); };
 const hmText = (hm) => hm.replace(/^0(\d)/, "$1");
 const schoolYear = (d) => (d.getMonth() >= 7 ? d.getFullYear() : d.getFullYear() - 1);
-const DAY_FULL = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
+
 function dayLabel(ds, now) {
   const a = new Date(now); a.setHours(0, 0, 0, 0);
   const diff = Math.round((atTime(ds, "00:00") - a) / 86400e3);
-  return diff === 0 ? "Сегодня" : diff === 1 ? "Завтра" : DAY_FULL[atTime(ds, "00:00").getDay()];
+  return diff === 0 ? S().today : diff === 1 ? S().tomorrow : S().days[atTime(ds, "00:00").getDay()];
 }
 
 // ================= EDUPAGE =================
@@ -162,9 +196,10 @@ async function loadCurrent(cls, force) {
 // ================= ПЕРЕВОД, ИКОНКИ, УРОКИ =================
 const plain = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const subjectName = (raw) => {
-  if (settings.lang !== "ru") return raw;
+  const table = DICT[settings.lang];
+  if (!table) return raw;
   const p = plain(raw);
-  for (const [k, ru] of DICT.ru) if (p.includes(k)) return ru;
+  for (const [k, v] of table) if (p.includes(k)) return v;
   return raw;
 };
 const iconFor = (name) => { const p = plain(name); for (const [k, i] of ICONS.map) if (p.includes(plain(k))) return i; return "book"; };
@@ -293,7 +328,7 @@ function tile(stack, st, T, size) {
 
 function mainBlock(w, st, T, big, now) {
   const l = st.lesson;
-  txt(w, st.now ? `СЕЙЧАС · ДО ${l.endText}` : l.isBreak ? "ДАЛЬШЕ" : "СЛЕДУЮЩИЙ УРОК", 9, T.muted, "heavy");
+  txt(w, st.now ? `${S().now} ${l.endText}` : l.isBreak ? S().later : S().next, 9, T.muted, "heavy");
   w.addSpacer(6);
   const row = w.addStack();
   row.centerAlignContent();
@@ -304,15 +339,15 @@ function mainBlock(w, st, T, big, now) {
   txt(col, l.subject, big ? 16 : 14, T.text, "heavy", 2);
   col.addSpacer(3);
   const chips = col.addStack();
-  if (CLEAR) txt(chips, [l.room && `каб. ${l.room}`, l.changed && "замена"].filter(Boolean).join(" · "), 10, T.muted, "semibold");
+  if (CLEAR) txt(chips, [l.room && `${S().room} ${l.room}`, l.changed && S().changed].filter(Boolean).join(" · "), 10, T.muted, "semibold");
   else {
-    if (l.room) { chip(chips, `каб. ${l.room}`, T.card2, T.text); chips.addSpacer(4); }
-    if (l.changed) chip(chips, "замена", T.accent, T.onAccent);
+    if (l.room) { chip(chips, `${S().room} ${l.room}`, T.card2, T.text); chips.addSpacer(4); }
+    if (l.changed) chip(chips, S().changed, T.accent, T.onAccent);
   }
   w.addSpacer();
   txt(w, `${l.startText} – ${l.endText}`, big ? 30 : 24, T.text, "heavy");
-  const per = l.isBreak ? "" : ` · ${l.period}-й урок`;
-  txt(w, st.now ? `до ${l.endText}${per}` : `${dayLabel(l.date, now)}${per}`, 10, T.muted, "semibold");
+  const per = l.isBreak ? "" : ` · ${lessonNo(l.period)}`;
+  txt(w, st.now ? `${S().until} ${l.endText}${per}` : `${dayLabel(l.date, now)}${per}`, 10, T.muted, "semibold");
 }
 
 function nextPanel(stack, st, T, count) {
@@ -320,9 +355,9 @@ function nextPanel(stack, st, T, count) {
   p.layoutVertically();
   if (!CLEAR) { p.backgroundColor = T.card2; p.cornerRadius = 16; p.setPadding(10, 10, 10, 10); }
   else p.setPadding(2, 6, 2, 0);
-  txt(p, "ДАЛЬШЕ", 9, T.muted, "heavy");
+  txt(p, S().later, 9, T.muted, "heavy");
   p.addSpacer(6);
-  if (!st.rest.length) txt(p, "Это последний урок", 11, T.text, "bold", 2);
+  if (!st.rest.length) txt(p, S().last, 11, T.text, "bold", 2);
   st.rest.slice(0, count).forEach((n, i) => {
     const r = p.addStack();
     r.topAlignContent();
@@ -331,7 +366,7 @@ function nextPanel(stack, st, T, count) {
     r.addSpacer(6);
     const c = r.addStack();
     c.layoutVertically();
-    txt(c, n.subject + (n.changed ? " · замена" : ""), 11, T.text, "heavy");
+    txt(c, n.subject + (n.changed ? ` · ${S().changed}` : ""), 11, T.text, "heavy");
     txt(c, n.startText + (n.room ? ` · ${n.room}` : ""), 9, T.muted, "semibold");
     if (i < count - 1) p.addSpacer(6);
   });
@@ -394,8 +429,8 @@ async function notifyChanges(base, cls, items) {
   const fresh = ch.filter((it) => !seen.includes(key(it)) && horizon.includes(it.date));
   if (!fresh.length) return;
   const n = new Notification();
-  n.title = `Замены в расписании · ${cls.name}`;
-  n.body = fresh.slice(0, 6).map((it) => `${dayLabel(it.date, now)}, ${hmText(it.starttime)}: ${subjectName(base.subjects[it.subjectid] || it.name || "Урок")}${it.removed ? " — отменён" : " — замена"}`).join("\n");
+  n.title = `${S().notif} · ${cls.name}`;
+  n.body = fresh.slice(0, 6).map((it) => `${dayLabel(it.date, now)}, ${hmText(it.starttime)}: ${subjectName(base.subjects[it.subjectid] || it.name || "Урок")}${it.removed ? " — " + S().removed : " — " + S().changed}`).join("\n");
   n.threadIdentifier = "uroki-changes";
   await n.schedule();
 }
@@ -404,16 +439,16 @@ async function notifyChanges(base, cls, items) {
 async function render(family, force) {
   const T = theme();
   let base;
-  try { base = await loadBase(false); } catch (e) { return messageWidget(T, family, "Нет связи с EduPage", "Проверь интернет. Виджет попробует снова."); }
+  try { base = await loadBase(false); } catch (e) { return messageWidget(T, family, S().noNet, S().noNetSub); }
   const want = PARAM.replace(/clear|прозрачн\S*/gi, "").trim().toLowerCase().replace(/\s+/g, "");
   const cls = (want && base.classes.find((c) => c.name.toLowerCase().replace(/\s+/g, "") === want)) || base.classes.find((c) => c.id === settings.classId);
-  if (!cls) return messageWidget(T, family, "Выбери класс", "Открой скрипт в Scriptable → «Класс и группы»");
+  if (!cls) return messageWidget(T, family, S().pickClass, S().pickClassSub);
   let cur;
-  try { cur = await loadCurrent(cls, force); } catch (e) { return messageWidget(T, family, "Нет связи с EduPage", "Расписание ещё не загружалось."); }
+  try { cur = await loadCurrent(cls, force); } catch (e) { return messageWidget(T, family, S().noNet, S().notLoaded); }
   if (!cur.offline) { try { await notifyChanges(base, cls, cur.items); } catch (e) {} }
   const now = new Date();
   const st = computeState(buildLessons(base, cls, cur.items), now);
-  if (!st) return messageWidget(T, family, "Уроков пока нет", `${cls.name} · на ближайшие две недели пусто`);
+  if (!st) return messageWidget(T, family, S().empty, `${cls.name} · ${S().emptySub}`);
   return buildWidget(st, T, family, now);
 }
 
@@ -422,22 +457,21 @@ async function pick(title, message, options) {
   a.title = title;
   if (message) a.message = message;
   options.forEach((o) => a.addAction(o));
-  a.addCancelAction("Отмена");
+  a.addCancelAction(S().cancel);
   return a.presentSheet();
 }
 
 async function menu() {
   while (true) {
-    const i = await pick("Уроки", `Школа: ${settings.school}${settings.className ? "\nКласс: " + settings.className : ""}`, [
-      "Класс и группы", "Школа (ссылка EduPage)", "Тема", "Фото фона", "Убрать фото",
-      settings.clear ? "Стиль: обычный (цвета и фото)" : "Стиль: прозрачный экран Домой",
-      "Предпросмотр: средний", "Предпросмотр: маленький", "Предпросмотр: большой", "Обновить сейчас",
+    const M = S().menu;
+    const i = await pick("Уроki".replace("ki", "ки"), `${S().school}: ${settings.school}${settings.className ? "\n" + S().cls + ": " + settings.className : ""}`, [
+      M[0], M[1], M[2], M[3], M[4], settings.clear ? M[6] : M[5], M[7], M[8], M[9], M[10], M[11],
     ]);
     if (i < 0) return;
     try {
       if (i === 0) {
         const base = await loadBase(false);
-        const j = await pick("Класс", "", base.classes.map((c) => (c.id === settings.classId ? "✓ " : "") + c.name));
+        const j = await pick(S().cls, "", base.classes.map((c) => (c.id === settings.classId ? "✓ " : "") + c.name));
         if (j < 0) continue;
         settings.classId = base.classes[j].id;
         settings.className = base.classes[j].name;
@@ -446,28 +480,28 @@ async function menu() {
         for (const d of Object.keys(divs)) {
           if (divs[d].names.length < 2) continue;
           const subj = [...new Set(divs[d].subjects.map(subjectName))].slice(0, 3).join(", ");
-          const g = await pick("Твоя группа", subj, [...divs[d].names, "Все группы"]);
+          const g = await pick(S().group, subj, [...divs[d].names, S().allGroups]);
           if (g >= 0 && g < divs[d].names.length) settings.groups[settings.classId][d] = divs[d].names[g];
           else if (g >= 0) delete settings.groups[settings.classId][d];
         }
         saveSettings();
       } else if (i === 1) {
         const a = new Alert();
-        a.title = "Ссылка на расписание";
-        a.message = "Любая ссылка EduPage, например https://mustamae-techno.edupage.org/timetable/";
+        a.title = S().link;
+        a.message = S().linkMsg;
         a.addTextField("https://…edupage.org/timetable/", "");
-        a.addAction("Открыть");
-        a.addCancelAction("Отмена");
+        a.addAction(S().open);
+        a.addCancelAction(S().cancel);
         if ((await a.presentAlert()) < 0) continue;
         const p = parseEduLink(a.textFieldValue(0));
-        if (!p) { const e = new Alert(); e.title = "Это не ссылка на EduPage"; e.addAction("OK"); await e.present(); continue; }
+        if (!p) { const e = new Alert(); e.title = S().notLink; e.addAction("OK"); await e.present(); continue; }
         settings.school = p.host;
         settings.classId = p.classId || null;
         settings.className = "";
         saveSettings();
         await loadBase(true);
       } else if (i === 2) {
-        const j = await pick("Тема", "", PRESETS.map((p) => (p.id === settings.theme ? "✓ " : "") + p.name));
+        const j = await pick(S().theme, "", PRESETS.map((p) => (p.id === settings.theme ? "✓ " : "") + p.name));
         if (j >= 0) { settings.theme = PRESETS[j].id; delete settings.customTheme; saveSettings(); }
       } else if (i === 3) {
         const img = await Photos.fromLibrary();
@@ -486,6 +520,9 @@ async function menu() {
         const w = await render(fam, false);
         if (fam === "small") await w.presentSmall(); else if (fam === "large") await w.presentLarge(); else await w.presentMedium();
         return;
+      } else if (i === 10) {
+        const j = await pick("Язык / Keel / Language", "", ["Русский", "Eesti", "English"]);
+        if (j >= 0) { settings.lang = ["ru", "et", "en"][j]; saveSettings(); }
       } else if (i === 9) {
         await loadBase(true);
         const base = await loadBase(false);
@@ -493,7 +530,7 @@ async function menu() {
         if (cls) await loadCurrent(cls, true);
       }
     } catch (e) {
-      const a = new Alert(); a.title = "Ошибка"; a.message = String(e); a.addAction("OK"); await a.present();
+      const a = new Alert(); a.title = S().error; a.message = String(e); a.addAction("OK"); await a.present();
     }
   }
 }
