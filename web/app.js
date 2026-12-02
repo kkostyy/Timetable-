@@ -140,6 +140,25 @@ function hydrate(root = document) {
 const cls = () => base && base.classes.find((c) => c.id === settings.classId);
 const lessonsNow = () => (base && current && settings.classId ? buildLessons(base, settings.classId, settings, current.items, dict) : []);
 
+// Уроки дня с переменами между ними (по реальному времени звонков)
+function withBreaks(day, now) {
+  const act = day.filter((l) => !l.removed);
+  return day.map((l) => {
+    let gap = "";
+    const i = act.indexOf(l);
+    if (settings.showBreaks !== false && i > 0 && !l.isBreak && !act[i - 1].isBreak) {
+      const prev = act[i - 1];
+      const min = Math.round((l.start - prev.end) / 60000);
+      if (min > 0) {
+        const cur = now >= prev.end && now < l.start;
+        const len = `${min} мин`;
+        gap = `<li class="gap${cur ? " now" : ""}${now >= l.start ? " past" : ""}"><span>${min >= 40 ? "Окно" : "Перемена"} · ${len}</span><small>${prev.endText}–${l.startText}</small></li>`;
+      }
+    }
+    return gap + item(l, now);
+  }).join("");
+}
+
 // ---------- свои ДЗ и заметки к уроку ----------
 const noteKey = (l) => `${settings.school}|${settings.classId}|${l.date}|${l.startText}`;
 const notes = () => store.get("notes", {});
@@ -161,6 +180,7 @@ function editNote(l) {
       <textarea id="noteText" rows="4" maxlength="500" placeholder="Что задано: упр. 5 стр. 40, контрольная, взять линейку…">${esc(cur ? cur.text : "")}</textarea>
       <div class="row"><button class="pill white" id="noteSave">Сохранить</button>${cur ? `<button class="pill brown" id="noteDel">Удалить</button>` : ""}
         <button class="pill dark" id="noteCancel">Отмена</button></div>
+      ${l.hideKey ? `<button class="linkbtn" id="noteHide">Скрыть этот урок (каждую неделю)</button>` : ""}
       ${diaryButtonsHtml()}
     </div>`;
   document.body.appendChild(dlg);
@@ -174,6 +194,12 @@ function editNote(l) {
     close(); render(); toast("Заметка сохранена");
   };
   if (cur) $("#noteDel").onclick = () => { setNote(key, ""); close(); render(); };
+  if (l.hideKey) $("#noteHide").onclick = () => {
+    const h = (settings.hidden = settings.hidden || {});
+    const list = (h[settings.classId] = h[settings.classId] || []);
+    if (!list.includes(l.hideKey)) list.push(l.hideKey);
+    saveSettings(); close(); render(); toast("Урок скрыт. Вернуть: Настройки → Показ");
+  };
   bindDiaryButtons(dlg);
   setTimeout(() => $("#noteText").focus(), 50);
 }
@@ -422,7 +448,7 @@ function renderWeek(now) {
     }).join("")}</div>
     <div class="sechdr">${ic("ui_calendar")}<span>${longDate(sel)}</span>
       <button class="rbtn" data-go="profile" aria-label="Мои группы">${ic("ui_filter")}</button></div>
-    <ul class="items">${day.length ? day.map((l) => item(l, now)).join("") : `<li class="empty">Уроков нет</li>`}</ul>`;
+    <ul class="items">${day.length ? withBreaks(day, now) : `<li class="empty">Уроков нет</li>`}</ul>`;
   el.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { selectedDate = b.dataset.d; render(); }));
   el.querySelectorAll("[data-week]").forEach((b) => (b.onclick = () => { weekOffset = Number(b.dataset.week); selectedDate = null; render(); }));
   $("[data-today]", el).onclick = () => { weekOffset = 0; selectedDate = null; render(); };
@@ -810,6 +836,9 @@ function openSettings() {
   $("#optBreaks").checked = settings.showBreaks !== false;
   $("#optRemind").value = String(settings.remind ?? 5);
   $("#optDiary").value = settings.diary || "auto";
+  const nh = ((settings.hidden || {})[settings.classId] || []).length;
+  $("#unhideBtn").hidden = !nh;
+  $("#unhideBtn").textContent = `${t("Вернуть скрытые уроки")} (${nh})`;
   $("#optHideNew").checked = (settings.hide || []).length > 0;
   $("#bgNote").textContent = store.get("bg", null) ? "Сейчас стоит твоё фото." : "Сейчас карточка в цветах темы.";
   $("#installNote").hidden = !!native;
@@ -839,6 +868,7 @@ $("#langSeg").onclick = (e) => {
 };
 $("#optBreaks").onchange = (e) => { settings.showBreaks = e.target.checked; saveSettings(); };
 $("#optRemind").onchange = (e) => { settings.remind = Number(e.target.value); saveSettings(); };
+$("#unhideBtn").onclick = () => { if (settings.hidden) delete settings.hidden[settings.classId]; saveSettings(); openSettings(); render(); };
 $("#optDiary").onchange = (e) => { settings.diary = e.target.value; saveSettings(); };
 $("#optHideNew").onchange = (e) => { settings.hide = e.target.checked ? ["uussisserändaja"] : []; saveSettings(); };
 

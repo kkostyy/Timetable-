@@ -210,11 +210,15 @@ function buildLessons(base, cls, items) {
   const divs = base.groups[cls.id] || {};
   const divOf = (g) => Object.keys(divs).find((d) => divs[d].names.includes(g)) || null;
   const hide = (settings.hide || []).map(plain);
+  const hiddenSlots = new Set((settings.hidden && settings.hidden[cls.id]) || []);
   const slots = {};
   for (const it of items) {
     if (it.classids && !it.classids.includes(cls.id)) continue;
     const raw = it.name || base.subjects[it.subjectid] || "Урок";
     if (hide.some((h) => h && plain(raw).includes(h))) continue;
+    const gAll = (it.groupnames || []).filter((g) => (g || "").trim());
+    if (hide.length && /^eesti k/.test(plain(raw)) && !gAll.length && (it.classids || []).length >= 3) continue;
+    if (hiddenSlots.has(`${new Date(it.date + "T12:00:00").getDay()}|${it.uniperiod}|${raw}`)) continue;
     const isBreak = /vahetund|soogi/.test(plain(raw));
     if (isBreak && !settings.showBreaks) continue;
     const gn = (it.groupnames || []).map((g) => (g || "").trim()).filter(Boolean);

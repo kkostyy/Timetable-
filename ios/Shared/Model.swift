@@ -55,6 +55,10 @@ struct Settings {
         guard let id = classId, let g = raw["groups"] as? [String: Any] else { return [:] }
         return (g[id] as? [String: String]) ?? [:]
     }
+    var hiddenSlots: Set<String> {
+        guard let id = classId, let h = raw["hidden"] as? [String: Any], let a = h[id] as? [String] else { return [] }
+        return Set(a)
+    }
     var subjGroups: [String: String] {
         guard let id = classId, let g = raw["subjGroups"] as? [String: Any] else { return [:] }
         return (g[id] as? [String: String]) ?? [:]
@@ -285,6 +289,11 @@ enum EduPage {
         let mine = s.myGroups
         let subjMine = s.subjGroups
         let hide = s.hide.map(plain)
+        let hidden = s.hiddenSlots
+        func slotKey(_ date: String, _ p: String, _ raw: String) -> String {
+            let dow = ymdFmt.date(from: date).map { Calendar(identifier: .gregorian).component(.weekday, from: $0) - 1 } ?? -1
+            return "\(dow)|\(p)|\(raw)"
+        }
         func divisionOf(_ g: String) -> String? { divs.first { ($0.value["names"] as? [String] ?? []).contains(g) }?.key }
 
         var slots: [String: Lesson] = [:]
@@ -292,6 +301,9 @@ enum EduPage {
             if let cls = it["cls"] as? [String], !cls.isEmpty, !cls.contains(id) { continue }
             let raw = (it["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? subjects[it["subj"] as? String ?? ""] ?? "Урок"
             if hide.contains(where: { !$0.isEmpty && plain(raw).contains($0) }) { continue }
+            let gAll = (it["g"] as? [String] ?? []).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            if !hide.isEmpty && plain(raw).hasPrefix("eesti k") && gAll.isEmpty && ((it["cls"] as? [String])?.count ?? 0) >= 3 { continue }
+            if !hidden.isEmpty && hidden.contains(slotKey(it["date"] as? String ?? "", "\(it["p"] ?? "")", raw)) { continue }
             let name = subjectName(raw, s.lang)
             let isBreak = plain(raw).range(of: "vahetund|soogi", options: .regularExpression) != nil
             if isBreak && !s.showBreaks { continue }

@@ -259,6 +259,7 @@ class Repo(private val ctx: Context) {
         val hide = s.optJSONArray("hide")?.let { a -> (0 until a.length()).map { plain(a.getString(it)) } } ?: listOf(plain("uussisserändaja"))
         val mine = s.optJSONObject("groups")?.optJSONObject(id) ?: JSONObject()
         val subjGroups = s.optJSONObject("subjGroups")?.optJSONObject(id) ?: JSONObject()
+        val hiddenSlots = s.optJSONObject("hidden")?.optJSONArray(id)?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet()
         val divs = base.optJSONObject("groups")?.optJSONObject(id) ?: JSONObject()
         fun divisionOf(g: String): String? {
             for (d in divs.keys()) {
@@ -278,6 +279,10 @@ class Repo(private val ctx: Context) {
             if (cls != null && cls.length() > 0 && (0 until cls.length()).none { k -> cls.getString(k) == id }) continue
             val raw = it.optString("name").ifBlank { subjects.optString(it.optString("subj")).ifBlank { "Урок" } }
             if (hide.any { h -> h.isNotBlank() && plain(raw).contains(h) }) continue
+            val gRaw = it.optJSONArray("g")
+            val gCount = if (gRaw == null) 0 else (0 until gRaw.length()).count { k -> gRaw.optString(k).isNotBlank() }
+            if (hide.isNotEmpty() && plain(raw).startsWith("eesti k") && gCount == 0 && (cls?.length() ?: 0) >= 3) continue
+            if (hiddenSlots.isNotEmpty() && slotKey(it.optString("date"), it.optString("p"), raw) in hiddenSlots) continue
             val name = subjectName(raw, lang)
             val isBreak = Regex("vahetund|soogi").containsMatchIn(plain(raw))
             if (isBreak && !showBreaks) continue
@@ -375,3 +380,9 @@ class Repo(private val ctx: Context) {
 }
 
 val HM: DateTimeFormatter = DateTimeFormatter.ofPattern("H:mm")
+
+/** Тот же ключ, что slotKey в web/core.js: день недели (0 = вс) | номер урока | предмет. */
+fun slotKey(date: String, p: String, raw: String): String {
+    val dow = try { java.time.LocalDate.parse(date).dayOfWeek.value % 7 } catch (_: Exception) { -1 }
+    return "$dow|$p|$raw"
+}

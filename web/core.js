@@ -186,6 +186,16 @@ function divisionOf(base, classId, gname) {
   return null;
 }
 
+// Доп. эстонский для новоприбывших часто называется просто «Eesti keel», но стоит сразу у многих классов и без групп
+export function isNewcomerEstonian(raw, groups, classes) {
+  const p = plain(raw);
+  if (p.includes("uussisserandaja")) return true;
+  const g = (groups || []).filter((x) => (x || "").trim());
+  return /^eesti k/.test(p) && !g.length && (classes || []).length >= 3;
+}
+// Урок, скрытый вручную: день недели + номер урока + предмет (каждую неделю)
+export const slotKey = (date, p, raw) => `${new Date(date + "T12:00:00").getDay()}|${p}|${raw}`;
+
 // settings: { classId, groups: { [classId]: { [division]: groupName } }, lang, showBreaks, hide }
 // Возвращает слоты (уроки), объединённые по времени. Отменённые возвращаются с removed: true.
 export function buildLessons(base, classId, settings, items, dictFns) {
@@ -193,11 +203,14 @@ export function buildLessons(base, classId, settings, items, dictFns) {
   const myGroups = (settings.groups && settings.groups[classId]) || {};
   const subjGroups = (settings.subjGroups && settings.subjGroups[classId]) || {};
   const hide = (opt.hide || []).map(plain);
+  const hiddenSlots = new Set((settings.hidden && settings.hidden[classId]) || []);
   const slots = {};
   for (const it of items) {
     if (it.cls && !it.cls.includes(classId)) continue;
     const raw = it.name || base.subjects[it.subj] || "Урок";
     if (hide.some((h) => h && plain(raw).includes(h))) continue;
+    if (hide.length && isNewcomerEstonian(raw, it.g, it.cls)) continue;
+    if (hiddenSlots.size && hiddenSlots.has(slotKey(it.date, it.p, raw))) continue;
     const name = dictFns.subjectName(raw, opt.lang);
     const isBreak = /vahetund|soogi/.test(plain(raw));
     if (isBreak && !opt.showBreaks) continue;
@@ -221,7 +234,7 @@ export function buildLessons(base, classId, settings, items, dictFns) {
       date: it.date, startText: hmText(it.s), endText: hmText(it.e),
       start: atTime(it.date, it.s), end: atTime(it.date, it.e),
       period: per ? per.name : it.p,
-      subjects: [], rooms: [], groups: [], changed: false, removed: !!it.rm, isBreak,
+      subjects: [], rooms: [], groups: [], changed: false, removed: !!it.rm, isBreak, hideKey: slotKey(it.date, it.p, raw),
     });
     if (atTime(it.date, it.e) > s.end) { s.end = atTime(it.date, it.e); s.endText = hmText(it.e); }
     if (!s.subjects.includes(name)) s.subjects.push(name);
