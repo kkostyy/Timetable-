@@ -376,3 +376,21 @@ body, .block, .tile, .lesson, .hold, .tabbar, .item .t52, .dtile, .chip, .pill, 
   #view-home > .hold { grid-column: 1; }
   #view-home > .tiles { grid-column: 2; grid-row: 2 / span 2; grid-template-columns: 1fr; }
 }
+
+/* ---------- звонки ---------- */
+.bells { gap: 14px; }
+.bells-top { display: flex; justify-content: space-between; align-items: center; }
+.bell-count { font-size: 40px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; color: var(--accent); }
+.bell-ic { width: 52px; height: 52px; border-radius: 16px; background: var(--brown); color: var(--on-brown); display: grid; place-items: center; }
+.bell-ic svg { width: 26px; height: 26px; }
+.bell-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.bell { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 6px; background: var(--card2); border-radius: 12px; padding: 8px 10px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; transition: background-color .3s ease, opacity .3s ease; }
+.bell b { color: var(--muted); }
+.bell small { font-size: 10px; color: var(--muted); font-weight: 700; }
+.bell.past { opacity: .45; }
+.bell.cur { background: var(--accent); color: var(--on-accent); }
+.bell.cur b, .bell.cur small { color: inherit; opacity: .7; }
+@media (min-width: 760px) { #view-home > .bells { grid-column: 2; } .bell-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.bell { grid-template-columns: 18px minmax(0, 1fr) auto; gap: 4px; padding: 8px; font-size: 12.5px; }
+.bell span { white-space: nowrap; }
+.bell small { white-space: nowrap; }

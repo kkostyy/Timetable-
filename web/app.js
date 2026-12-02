@@ -1,9 +1,10 @@
 import {
   makePost, fetchBase, fetchCurrent, makeDict, buildLessons, computeState, dayLabel, regularItems,
   changeKey, ymd, addDays, mondayOf, atTime, DAY_SHORT, DAY_FULL, pad, DEFAULT_OPTIONS,
-  DEFAULT_SCHOOL, parseEduLink,
+  DEFAULT_SCHOOL, parseEduLink, hmText,
 } from "./core.js";
 import { PRESETS, resolveTheme, applyTheme } from "./theme.js";
+import { t, setLang } from "./i18n.js";
 
 const CHECK_MIN = 30;
 const $ = (s, r = document) => r.querySelector(s);
@@ -264,6 +265,50 @@ function renderHome(now) {
       </div>
     </div>`;
   $("#refreshBtn").onclick = () => refresh(true);
+  renderBells(el, now);
+}
+
+// ---------- звонки и отсчёт до перемены ----------
+let bellTimer = null;
+function renderBells(el, now) {
+  clearInterval(bellTimer);
+  const per = Object.values(base.periods || {}).filter((p) => p.start && p.end)
+    .map((p) => ({ name: p.name, s: p.start, e: p.end }))
+    .sort((a, b) => (a.s < b.s ? -1 : 1));
+  if (!per.length) return;
+  const today = ymd(now);
+  const at = (hm) => atTime(today, hm);
+  const rows = per.map((p, i) => {
+    const next = per[i + 1];
+    const brk = next ? Math.round((at(next.s) - at(p.e)) / 60e3) : 0;
+    return `<li class="bell" data-s="${p.s}" data-e="${p.e}"><b>${esc(p.name)}</b><span>${hmText(p.s)}–${hmText(p.e)}</span>${brk > 0 ? `<small>${brk} ${t("min")}</small>` : ""}</li>`;
+  }).join("");
+  const box = document.createElement("section");
+  box.className = "block bells";
+  box.innerHTML = `<div class="bells-top"><div><div class="stat-label" id="bellLabel"></div><div class="bell-count" id="bellCount">—</div></div>
+    <span class="bell-ic">${ic("bell")}</span></div><ol class="bell-list">${rows}</ol>`;
+  el.appendChild(box);
+  const tick = () => {
+    const n = new Date();
+    let target = null, label = t("bellsDone");
+    for (let i = 0; i < per.length; i++) {
+      const s = at(per[i].s), e = at(per[i].e);
+      if (n < s) { target = s; label = i === 0 ? t("toFirst") : t("toLesson"); break; }
+      if (n < e) { target = e; label = t("toBell"); break; }
+    }
+    box.querySelectorAll(".bell").forEach((li) => {
+      const s = at(li.dataset.s), e = at(li.dataset.e);
+      li.classList.toggle("past", e <= n);
+      li.classList.toggle("cur", s <= n && n < e);
+    });
+    $("#bellLabel").textContent = label;
+    if (!target) { $("#bellCount").textContent = "🎉".replace("🎉", "—"); return; }
+    const sec = Math.max(0, Math.round((target - n) / 1000));
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = sec % 60;
+    $("#bellCount").textContent = h ? `${h}:${pad(m)}:${pad(x)}` : `${m}:${pad(x)}`;
+  };
+  tick();
+  bellTimer = setInterval(() => { if (view === "home") tick(); else clearInterval(bellTimer); }, 1000);
 }
 
 // ---------- НЕДЕЛЯ ----------
@@ -620,7 +665,7 @@ $("#classSel").onchange = async (e) => {
 $("#langSeg").onclick = (e) => {
   const v = e.target.dataset && e.target.dataset.v;
   if (!v) return;
-  settings.lang = v; saveSettings();
+  settings.lang = v; saveSettings(); setLang(v);
   $("#langSeg").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
   schoolChanges = null;
   fillGroups();
@@ -747,6 +792,7 @@ async function start() {
   const [d, ic2] = await Promise.all([fetch("dict.json").then((r) => r.json()), fetch("icons.json").then((r) => r.json())]);
   icons = ic2;
   dict = makeDict(d, ic2);
+  setLang(settings.lang);
   applyTheme(theme);
   await updateCardBg();
   hydrate();
