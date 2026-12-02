@@ -1,9 +1,12 @@
 package ee.mreal.uroki
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -36,12 +39,8 @@ class DiaryActivity : ComponentActivity() {
             settings.displayZoomControls = false
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    val u = request.url
-                    if (u.scheme == "https") return false // вход через HarID / Smart-ID / ID-карту идёт по разным сайтам
-                    try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: Exception) {}
-                    return true
-                }
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                    handleLink(view, request.url)
                 override fun onPageFinished(view: WebView, url: String) { CookieManager.getInstance().flush() }
             }
             webChromeClient = WebChromeClient()
@@ -51,6 +50,49 @@ class DiaryActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { if (web.canGoBack()) web.goBack() else finish() }
         })
+    }
+
+    /**
+     * Smart-ID / Mobiil-ID / банки открываются по «универсальной» https-ссылке или intent://.
+     * WebView сам приложения не запускает, поэтому такие ссылки отдаём системе:
+     * если на телефоне есть приложение для ссылки, открывается оно, иначе страница грузится тут же.
+     */
+    private fun handleLink(view: WebView, u: Uri): Boolean {
+        when (u.scheme) {
+            "https", "http" -> {
+                if (u.host in START_HOSTS) return false
+                val i = Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)
+                if (Build.VERSION.SDK_INT >= 30) {
+                    i.addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
+                    return try { startActivity(i); true } catch (_: ActivityNotFoundException) { false }
+                }
+                // Android 10 и старше: только если ссылку берёт не браузер
+                val ri = packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)
+                val pkg = ri?.activityInfo?.packageName ?: return false
+                if (pkg == "android" || isBrowser(pkg)) return false
+                return try { startActivity(i); true } catch (_: Exception) { false }
+            }
+            "intent" -> {
+                return try {
+                    val i = Intent.parseUri(u.toString(), Intent.URI_INTENT_SCHEME)
+                    i.addCategory(Intent.CATEGORY_BROWSABLE); i.component = null; i.selector = null
+                    try { startActivity(i) } catch (_: ActivityNotFoundException) {
+                        i.getStringExtra("browser_fallback_url")?.let { view.loadUrl(it) }
+                            ?: i.`package`?.let { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$it"))) }
+                    }
+                    true
+                } catch (_: Exception) { true }
+            }
+            else -> {
+                try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: Exception) {}
+                return true
+            }
+        }
+    }
+
+    private fun isBrowser(pkg: String): Boolean {
+        val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/")).addCategory(Intent.CATEGORY_BROWSABLE)
+        return packageManager.queryIntentActivities(probe, PackageManager.MATCH_ALL).any { it.activityInfo.packageName == pkg }
     }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); web.saveState(out) }
