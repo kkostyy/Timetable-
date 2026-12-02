@@ -26,10 +26,19 @@
 
         <activity
             android:name=".DiaryActivity"
-            android:exported="false"
+            android:exported="true"
+            android:launchMode="singleTask"
             android:label="eKool / Tahvel"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize">
+            <!-- Smart-ID возвращает вход по этой ссылке: принимаем её сами, чтобы вход закончился в том же окне -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="tara.ria.ee" android:pathPrefix="/auth/sid/web2app/callback" />
+            </intent-filter>
+        </activity>
 
         <receiver
             android:name=".LessonWidget"

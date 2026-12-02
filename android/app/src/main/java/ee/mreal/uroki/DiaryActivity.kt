@@ -48,9 +48,10 @@ class DiaryActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val url = intent.getStringExtra("url") ?: return finish()
+        val cb = intent.data?.toString()?.takeIf { isTaraCallback(it) }
+        val url = intent.getStringExtra("url") ?: cb ?: return finish()
         sync = intent.getBooleanExtra("sync", false)
-        if (!isAllowedStart(url)) return finish()
+        if (!isAllowedStart(url) && cb == null) return finish()
         window.statusBarColor = Color.parseColor("#14100C")
         CookieManager.getInstance().setAcceptCookie(true)
         web = WebView(this).apply {
@@ -89,10 +90,13 @@ class DiaryActivity : ComponentActivity() {
     private fun handleLink(view: WebView, u: Uri): Boolean {
         when (u.scheme) {
             "https", "http" -> {
-                if (u.host in START_HOSTS) return false
+                // свои страницы входа остаются в окне (иначе ссылка tara.ria.ee вернулась бы к нам же)
+                if (u.host in START_HOSTS || u.host == "tara.ria.ee" || (u.host ?: "").endsWith("harid.ee")) return false
                 val i = Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)
                 if (Build.VERSION.SDK_INT >= 30) {
                     i.addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
+                    val isSid = (u.host ?: "").contains("smart-id")
+                    if (isSid && !taraLinkAllowed()) { askTaraLink { try { startActivity(i) } catch (_: Exception) {} }; return true }
                     return try { startActivity(i); true } catch (_: ActivityNotFoundException) { false }
                 }
                 // Android 10 и старше: только если ссылку берёт не браузер
@@ -124,11 +128,50 @@ class DiaryActivity : ComponentActivity() {
         return packageManager.queryIntentActivities(probe, PackageManager.MATCH_ALL).any { it.activityInfo.packageName == pkg }
     }
 
+    /** Возврат из приложения Smart-ID: продолжаем вход в этом же окне (та же сессия). */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val u = intent.data?.toString() ?: return
+        if (isTaraCallback(u) && ::web.isInitialized) web.loadUrl(u)
+    }
+
+    /** Разрешена ли ссылка tara.ria.ee для «Уроков» (Android 12+ требует разрешения пользователя). */
+    private fun taraLinkAllowed(): Boolean {
+        if (Build.VERSION.SDK_INT < 31) return true
+        return try {
+            val m = getSystemService(android.content.pm.verify.domain.DomainVerificationManager::class.java)
+            val st = m.getDomainVerificationUserState(packageName) ?: return true
+            val s = st.hostToStateMap["tara.ria.ee"]
+            s == android.content.pm.verify.domain.DomainVerificationUserState.DOMAIN_STATE_SELECTED ||
+                s == android.content.pm.verify.domain.DomainVerificationUserState.DOMAIN_STATE_VERIFIED
+        } catch (_: Exception) { true }
+    }
+
+    private fun askTaraLink(then: () -> Unit) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Один раз: разреши вход через Smart-ID")
+            .setMessage("После подтверждения в Smart-ID телефон должен вернуть тебя в «Уроки», а не в Chrome — иначе вход не пройдёт.\n\n" +
+                "Нажми «Открыть настройки» → «Открывать по умолчанию» → «Добавить ссылку» → отметь tara.ria.ee. Потом вернись и войди снова.")
+            .setPositiveButton("Открыть настройки") { _, _ ->
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                    startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                }
+            }
+            .setNegativeButton("Всё равно открыть Smart-ID") { _, _ -> then() }
+            .show()
+    }
+
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); web.saveState(out) }
     override fun onPause() { super.onPause(); CookieManager.getInstance().flush() }
 
     companion object {
         private val START_HOSTS = setOf("ekool.eu", "www.ekool.eu", "tahvel.edu.ee")
+        fun isTaraCallback(url: String): Boolean {
+            val u = Uri.parse(url)
+            return u.scheme == "https" && u.host == "tara.ria.ee" && (u.path ?: "").startsWith("/auth/sid/web2app/callback")
+        }
         fun isAllowedStart(url: String): Boolean {
             val u = Uri.parse(url)
             return u.scheme == "https" && u.host in START_HOSTS
