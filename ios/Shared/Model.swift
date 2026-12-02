@@ -55,6 +55,10 @@ struct Settings {
         guard let id = classId, let g = raw["groups"] as? [String: Any] else { return [:] }
         return (g[id] as? [String: String]) ?? [:]
     }
+    var subjGroups: [String: String] {
+        guard let id = classId, let g = raw["subjGroups"] as? [String: Any] else { return [:] }
+        return (g[id] as? [String: String]) ?? [:]
+    }
     var theme: Theme { Theme(raw["resolvedTheme"] as? [String: Any] ?? [:]) }
     var key: String { school.replacingOccurrences(of: ".edupage.org", with: "").replacingOccurrences(of: #"\W"#, with: "_", options: .regularExpression) }
 }
@@ -279,6 +283,7 @@ enum EduPage {
         let periods = base["periods"] as? [String: [String: Any]] ?? [:]
         let divs = (base["groups"] as? [String: Any])?[id] as? [String: [String: Any]] ?? [:]
         let mine = s.myGroups
+        let subjMine = s.subjGroups
         let hide = s.hide.map(plain)
         func divisionOf(_ g: String) -> String? { divs.first { ($0.value["names"] as? [String] ?? []).contains(g) }?.key }
 
@@ -294,7 +299,7 @@ enum EduPage {
             if !gnames.isEmpty {
                 let ok = gnames.contains { g in
                     guard let d = divisionOf(g) else { return true }
-                    let my = mine[d] ?? ""
+                    let my = subjMine[raw] ?? mine[d] ?? ""
                     return my.isEmpty || my == g
                 }
                 if !ok { continue }

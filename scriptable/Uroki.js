@@ -19,7 +19,7 @@ const DICT = {"ru":[["uussisserandaja","Эстонский (доп.)"],["soogi",
 
 // ================= ЯЗЫКИ: ru / et / en =================
 const L = {
-  ru: { bell: "звонок через", brk: "перемена", remindIn: "Через", minShort: "мин", remindOff: "выкл", remindTitle: "Напоминание перед уроком", now: "СЕЙЧАС · ДО", next: "СЛЕДУЮЩИЙ УРОК", later: "ДАЛЬШЕ", room: "каб.", changed: "замена", removed: "отменён", lesson: "-й урок", until: "до",
+  ru: { perSubj: "Для каких-то предметов другая группа?", yes: "Да, выбрать по предметам", no: "Нет", sameAbove: "Как у деления", bell: "звонок через", brk: "перемена", remindIn: "Через", minShort: "мин", remindOff: "выкл", remindTitle: "Напоминание перед уроком", now: "СЕЙЧАС · ДО", next: "СЛЕДУЮЩИЙ УРОК", later: "ДАЛЬШЕ", room: "каб.", changed: "замена", removed: "отменён", lesson: "-й урок", until: "до",
     last: "Это последний урок", today: "Сегодня", tomorrow: "Завтра", days: ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"],
     noNet: "Нет связи с EduPage", noNetSub: "Проверь интернет. Виджет попробует снова.", notLoaded: "Расписание ещё не загружалось.",
     pickClass: "Выбери класс", pickClassSub: "Открой скрипт в Scriptable → «Класс и группы»", empty: "Уроков пока нет", emptySub: "на ближайшие две недели пусто",
@@ -28,7 +28,7 @@ const L = {
       "Предпросмотр: средний", "Предпросмотр: маленький", "Предпросмотр: большой", "Обновить сейчас", "Язык / Keel / Language", "Напоминание перед уроком"],
     group: "Твоя группа", allGroups: "Все группы", link: "Ссылка на расписание", linkMsg: "Любая ссылка EduPage, например https://mustamae-techno.edupage.org/timetable/",
     open: "Открыть", cancel: "Отмена", notLink: "Это не ссылка на EduPage", theme: "Тема", error: "Ошибка" },
-  et: { bell: "kell", brk: "vahetund", remindIn: "Tunnini", minShort: "min", remindOff: "väljas", remindTitle: "Meeldetuletus enne tundi", now: "PRAEGU · KUNI", next: "JÄRGMINE TUND", later: "EDASI", room: "ruum", changed: "asendus", removed: "jääb ära", lesson: ". tund", until: "kuni",
+  et: { perSubj: "Kas mõnes aines on teine rühm?", yes: "Jah, vali ainete kaupa", no: "Ei", sameAbove: "Nagu jaotusel", bell: "kell", brk: "vahetund", remindIn: "Tunnini", minShort: "min", remindOff: "väljas", remindTitle: "Meeldetuletus enne tundi", now: "PRAEGU · KUNI", next: "JÄRGMINE TUND", later: "EDASI", room: "ruum", changed: "asendus", removed: "jääb ära", lesson: ". tund", until: "kuni",
     last: "See on viimane tund", today: "Täna", tomorrow: "Homme", days: ["Pühapäev", "Esmaspäev", "Teisipäev", "Kolmapäev", "Neljapäev", "Reede", "Laupäev"],
     noNet: "EduPage ei vasta", noNetSub: "Kontrolli internetti. Vidin proovib uuesti.", notLoaded: "Tunniplaani pole veel laaditud.",
     pickClass: "Vali klass", pickClassSub: "Ava skript Scriptable'is → «Klass ja rühmad»", empty: "Tunde pole", emptySub: "järgmisel kahel nädalal tunde pole",
@@ -37,7 +37,7 @@ const L = {
       "Eelvaade: keskmine", "Eelvaade: väike", "Eelvaade: suur", "Uuenda kohe", "Язык / Keel / Language", "Meeldetuletus enne tundi"],
     group: "Sinu rühm", allGroups: "Kõik rühmad", link: "Tunniplaani link", linkMsg: "Iga EduPage'i link, nt https://mustamae-techno.edupage.org/timetable/",
     open: "Ava", cancel: "Loobu", notLink: "See ei ole EduPage'i link", theme: "Teema", error: "Viga" },
-  en: { bell: "bell in", brk: "break", remindIn: "In", minShort: "min", remindOff: "off", remindTitle: "Reminder before lesson", now: "NOW · UNTIL", next: "NEXT LESSON", later: "NEXT UP", room: "room", changed: "changed", removed: "cancelled", lesson: " lesson", until: "until",
+  en: { perSubj: "Different group for some subjects?", yes: "Yes, pick per subject", no: "No", sameAbove: "Same as division", bell: "bell in", brk: "break", remindIn: "In", minShort: "min", remindOff: "off", remindTitle: "Reminder before lesson", now: "NOW · UNTIL", next: "NEXT LESSON", later: "NEXT UP", room: "room", changed: "changed", removed: "cancelled", lesson: " lesson", until: "until",
     last: "This is the last lesson", today: "Today", tomorrow: "Tomorrow", days: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
     noNet: "Can't reach EduPage", noNetSub: "Check the internet. The widget will retry.", notLoaded: "Timetable not loaded yet.",
     pickClass: "Pick your class", pickClassSub: "Open the script in Scriptable → “Class & groups”", empty: "No lessons", emptySub: "nothing in the next two weeks",
@@ -206,6 +206,7 @@ const iconFor = (name) => { const p = plain(name); for (const [k, i] of ICONS.ma
 
 function buildLessons(base, cls, items) {
   const mine = (settings.groups && settings.groups[cls.id]) || {};
+  const subjMine = (settings.subjGroups && settings.subjGroups[cls.id]) || {};
   const divs = base.groups[cls.id] || {};
   const divOf = (g) => Object.keys(divs).find((d) => divs[d].names.includes(g)) || null;
   const hide = (settings.hide || []).map(plain);
@@ -217,7 +218,7 @@ function buildLessons(base, cls, items) {
     const isBreak = /vahetund|soogi/.test(plain(raw));
     if (isBreak && !settings.showBreaks) continue;
     const gn = (it.groupnames || []).map((g) => (g || "").trim()).filter(Boolean);
-    if (gn.length && !gn.some((g) => { const d = divOf(g); return d === null || !mine[d] || mine[d] === g; })) continue;
+    if (gn.length && !gn.some((g) => { const d = divOf(g); const my = subjMine[raw] || mine[d]; return d === null || !my || my === g; })) continue;
     if (!it.starttime || !it.endtime || !it.date) continue;
     const key = it.date + " " + it.starttime + (it.removed ? " x" : "");
     const s = (slots[key] = slots[key] || {
@@ -551,6 +552,17 @@ async function menu() {
           const g = await pick(S().group, subj, [...divs[d].names, S().allGroups]);
           if (g >= 0 && g < divs[d].names.length) settings.groups[settings.classId][d] = divs[d].names[g];
           else if (g >= 0) delete settings.groups[settings.classId][d];
+          if (divs[d].subjects.length > 1) {
+            const sep = await pick(S().perSubj, subj, [S().no, S().yes]);
+            settings.subjGroups = settings.subjGroups || {};
+            const sg = (settings.subjGroups[settings.classId] = {});
+            if (sep === 1) {
+              for (const raw of divs[d].subjects) {
+                const k = await pick(subjectName(raw), S().group, [...divs[d].names, S().sameAbove]);
+                if (k >= 0 && k < divs[d].names.length) sg[raw] = divs[d].names[k];
+              }
+            }
+          }
         }
         saveSettings();
       } else if (i === 1) {

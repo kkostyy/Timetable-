@@ -419,3 +419,8 @@ body, .block, .tile, .lesson, .hold, .tabbar, .item .t52, .dtile, .chip, .pill, 
 .ftag { position: absolute; right: 8px; top: -7px; font-style: normal; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 7px; background: var(--accent); color: var(--on-accent); }
 .view.anim .frow { animation: slideIn .45s var(--ease) both; animation-delay: calc(120ms + var(--j, 0) * 40ms); }
 .fs:last-child b { font-size: 16px; line-height: 1.6; }
+
+.subj-groups { background: var(--card2); border-radius: 14px; padding: 10px 12px; }
+.subj-groups summary { cursor: pointer; font-weight: 700; font-size: 13px; color: var(--muted); min-height: 28px; display: flex; align-items: center; }
+.subj-groups[open] { display: flex; flex-direction: column; gap: 10px; }
+.subj-groups select { background: var(--card); }

@@ -346,8 +346,8 @@ function renderWeek(now) {
     <div class="sechdr">${ic("ui_calendar")}<span>${longDate(sel)}</span>
       <button class="rbtn" data-go="profile" aria-label="Мои группы">${ic("ui_filter")}</button></div>
     <ul class="items">${day.length ? day.map((l) => item(l, now)).join("") : `<li class="empty">Уроков нет</li>`}</ul>`;
-  el.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { selectedDate = b.dataset.d; animateNext = true; render(); }));
-  el.querySelectorAll("[data-week]").forEach((b) => (b.onclick = () => { weekOffset = Number(b.dataset.week); selectedDate = null; animateNext = true; render(); }));
+  el.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { selectedDate = b.dataset.d; render(); }));
+  el.querySelectorAll("[data-week]").forEach((b) => (b.onclick = () => { weekOffset = Number(b.dataset.week); selectedDate = null; render(); }));
   $("[data-today]", el).onclick = () => { weekOffset = 0; selectedDate = null; render(); };
 }
 
@@ -439,7 +439,7 @@ function renderRegular(now) {
     }).join("")}</div>
     <ul class="items">${day.length ? day.map((l) => item(l, null)).join("") : `<li class="empty">Уроков нет</li>`}</ul>
     ${base.ttName ? `<p class="foot">Расписание: ${esc(base.ttName)}</p>` : ""}`;
-  el.querySelectorAll("[data-dow]").forEach((b) => (b.onclick = () => { regularDow = Number(b.dataset.dow); animateNext = true; render(); }));
+  el.querySelectorAll("[data-dow]").forEach((b) => (b.onclick = () => { regularDow = Number(b.dataset.dow); render(); }));
 }
 
 // ---------- СРАВНЕНИЕ С ДРУГОМ ----------
@@ -497,13 +497,14 @@ function renderFriend(now) {
     <div class="chips">${dates.map((ds) => { const d = atTime(ds, "00:00");
       return `<button class="chip ${ds === friendDate ? "sel" : ""}" data-fd="${ds}">${DAY_SHORT[d.getDay()]} ${d.getDate()}</button>`; }).join("")}</div>
     ${body}`;
-  $("#friendSel").onchange = (e) => { settings.friend = { classId: e.target.value || null, groups: {} }; saveSettings(); animateNext = true; loadFriend(); };
-  el.querySelectorAll("[data-fd]").forEach((b) => (b.onclick = () => { friendDate = b.dataset.fd; animateNext = true; render(); }));
+  $("#friendSel").onchange = (e) => { settings.friend = { classId: e.target.value || null, groups: {} }; saveSettings(); loadFriend(); };
+  el.querySelectorAll("[data-fd]").forEach((b) => (b.onclick = () => { friendDate = b.dataset.fd; render(); }));
   if (fid && !friendCur) loadFriend();
 }
 
 // ---------- навигация и отрисовка ----------
 function go(v) {
+  if (v === view) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
   animateNext = true;
   if (!settings.classId && ["week", "changes", "regular"].includes(v)) v = "profile";
   view = v;
@@ -533,6 +534,8 @@ function render() {
   else if (view === "friend") renderFriend(now);
   hydrate();
   translateDom(document.body);
+  const cur = document.querySelector(`.view[data-view="${view}"]`);
+  if (!animateNext && cur) { clearTimeout(cur._animT); cur.classList.remove("anim"); }
   if (animateNext) { animateNext = false; animateView(document.querySelector(`.view[data-view="${view}"]`)); }
 }
 
@@ -594,12 +597,25 @@ function fillGroups() {
   box.innerHTML = Object.keys(divs).filter((d) => divs[d].names.length > 1).map((d) => {
     const div = divs[d];
     const subj = [...new Set(div.subjects.map((s) => dict.subjectName(s, settings.lang)))].slice(0, 3).join(", ");
+    const sg = (settings.subjGroups && settings.subjGroups[settings.classId]) || {};
+    const per = div.subjects.length > 1 ? `<details class="subj-groups" ${div.subjects.some((x) => sg[x]) ? "open" : ""}><summary>Отдельно по предметам</summary>
+      ${div.subjects.map((raw) => `<label class="field"><span>${esc(dict.subjectName(raw, settings.lang))}</span><select data-subj="${esc(raw)}">
+        <option value="">Как выше</option>
+        ${div.names.map((n) => `<option value="${esc(n)}" ${sg[raw] === n ? "selected" : ""}>${esc(dict.groupName(n, settings.lang))}</option>`).join("")}
+      </select></label>`).join("")}</details>` : "";
     return `<label class="field"><span>Моя группа · ${esc(subj)}</span><select data-div="${esc(d)}">
       <option value="">Все группы</option>
       ${div.names.map((n) => `<option value="${esc(n)}" ${mine[d] === n ? "selected" : ""}>${esc(dict.groupName(n, settings.lang))}</option>`).join("")}
-    </select></label>`;
+    </select></label>${per}`;
   }).join("");
-  box.querySelectorAll("select").forEach((s) => (s.onchange = () => {
+  box.querySelectorAll("select[data-subj]").forEach((s) => (s.onchange = () => {
+    settings.subjGroups = settings.subjGroups || {};
+    const g = (settings.subjGroups[settings.classId] = settings.subjGroups[settings.classId] || {});
+    if (s.value) g[s.dataset.subj] = s.value; else delete g[s.dataset.subj];
+    schoolChanges = null;
+    saveSettings();
+  }));
+  box.querySelectorAll("select[data-div]").forEach((s) => (s.onchange = () => {
     settings.groups = settings.groups || {};
     const g = (settings.groups[settings.classId] = settings.groups[settings.classId] || {});
     if (s.value) g[s.dataset.div] = s.value; else delete g[s.dataset.div];
@@ -731,8 +747,9 @@ $("#langSeg").onclick = (e) => {
   const v = e.target.dataset && e.target.dataset.v;
   if (!v) return;
   settings.lang = v; saveSettings(); setLang(v);
-  location.reload();
-  return;
+  schoolChanges = null;
+  openSettings();
+  render();
   $("#langSeg").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
   schoolChanges = null;
   fillGroups();

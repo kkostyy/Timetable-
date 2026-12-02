@@ -258,6 +258,7 @@ class Repo(private val ctx: Context) {
         val showBreaks = s.optBoolean("showBreaks", true)
         val hide = s.optJSONArray("hide")?.let { a -> (0 until a.length()).map { plain(a.getString(it)) } } ?: listOf(plain("uussisserändaja"))
         val mine = s.optJSONObject("groups")?.optJSONObject(id) ?: JSONObject()
+        val subjGroups = s.optJSONObject("subjGroups")?.optJSONObject(id) ?: JSONObject()
         val divs = base.optJSONObject("groups")?.optJSONObject(id) ?: JSONObject()
         fun divisionOf(g: String): String? {
             for (d in divs.keys()) {
@@ -286,7 +287,7 @@ class Repo(private val ctx: Context) {
             if (gnames.isNotEmpty()) {
                 val ok = gnames.any { g ->
                     val d = divisionOf(g) ?: return@any true
-                    val my = mine.optString(d)
+                    val my = subjGroups.optString(raw).ifBlank { mine.optString(d) }
                     my.isBlank() || my == g
                 }
                 if (!ok) continue

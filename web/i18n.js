@@ -141,6 +141,7 @@ const PHRASES = [
   ["класс", "klass", "class"], ["время", "aeg", "time"],
   ["Напоминание перед уроком (приложение)", "Meeldetuletus enne tundi (rakendus)", "Reminder before lesson (app)"],
   ["За 3 мин", "3 min enne", "3 min before"], ["За 5 мин", "5 min enne", "5 min before"], ["За 10 мин", "10 min enne", "10 min before"], ["Выкл", "Väljas", "Off"],
+  ["Отдельно по предметам", "Ainete kaupa eraldi", "Separately per subject"], ["Как выше", "Nagu üleval", "Same as above"],
   ["Уроки", "Tunnid", "Lessons"], ["Поделиться", "Jaga", "Share"], ["На экран Домой", "Lisa avaekraanile", "Add to Home Screen"],
   ["Добавить на главный экран", "Lisa avaekraanile", "Add to Home screen"],
   ["Кофе", "Kohv", "Coffee"], ["Ночь", "Öö", "Night"], ["Океан", "Ookean", "Ocean"], ["Мята", "Münt", "Mint"],
@@ -160,14 +161,27 @@ export function translateText(s) {
   return s;
 }
 export function translateDom(root) {
-  if (lang === "ru" || !root) return;
+  if (!root) return;
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: (n) => (n.parentElement && n.parentElement.closest("#langSeg, script, style") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
   const nodes = [];
   while (w.nextNode()) nodes.push(w.currentNode);
-  for (const n of nodes) { const v = translateText(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; }
+  // исходный русский текст запоминается, поэтому язык можно менять туда-обратно без перезагрузки
+  for (const n of nodes) {
+    if (n.__ru === undefined || (n.nodeValue !== n.__tr)) n.__ru = n.nodeValue;
+    const v = translateText(n.__ru);
+    n.__tr = v;
+    if (v !== n.nodeValue) n.nodeValue = v;
+  }
   root.querySelectorAll("[aria-label],[placeholder]").forEach((e) => {
-    for (const a of ["aria-label", "placeholder"]) if (e.hasAttribute(a)) e.setAttribute(a, translateText(e.getAttribute(a)));
+    for (const a of ["aria-label", "placeholder"]) {
+      if (!e.hasAttribute(a)) continue;
+      const key = "ru" + a.replace(/-/g, "");
+      if (!e.dataset[key] || e.getAttribute(a) !== e.dataset[key + "tr"]) e.dataset[key] = e.getAttribute(a);
+      const v = translateText(e.dataset[key]);
+      e.dataset[key + "tr"] = v;
+      e.setAttribute(a, v);
+    }
   });
 }

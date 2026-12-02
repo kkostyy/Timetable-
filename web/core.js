@@ -191,6 +191,7 @@ function divisionOf(base, classId, gname) {
 export function buildLessons(base, classId, settings, items, dictFns) {
   const opt = { ...DEFAULT_OPTIONS, ...settings };
   const myGroups = (settings.groups && settings.groups[classId]) || {};
+  const subjGroups = (settings.subjGroups && settings.subjGroups[classId]) || {};
   const hide = (opt.hide || []).map(plain);
   const slots = {};
   for (const it of items) {
@@ -206,7 +207,7 @@ export function buildLessons(base, classId, settings, items, dictFns) {
       const ok = gnames.some((g) => {
         const d = divisionOf(base, classId, g);
         if (d === null) return true;
-        const mine = myGroups[d];
+        const mine = subjGroups[raw] || myGroups[d];
         return !mine || mine === g;
       });
       if (!ok) continue;
