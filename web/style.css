@@ -394,3 +394,28 @@ body, .block, .tile, .lesson, .hold, .tabbar, .item .t52, .dtile, .chip, .pill, 
 .bell { grid-template-columns: 18px minmax(0, 1fr) auto; gap: 4px; padding: 8px; font-size: 12.5px; }
 .bell span { white-space: nowrap; }
 .bell small { white-space: nowrap; }
+
+/* ---------- с другом ---------- */
+.sq.brown { background: var(--brown); color: var(--on-brown); }
+.fsum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.fs { background: var(--card2); border-radius: 16px; padding: 12px; }
+.fs b { display: block; font-size: 22px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fs small { font-size: 11px; color: var(--muted); font-weight: 700; }
+.fhead, .frow { display: grid; grid-template-columns: 48px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; }
+.fhead b { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.frows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.frow { position: relative; background: var(--card); border-radius: 16px; padding: 8px; }
+.frow.both-free { background: rgba(var(--accent-rgb), .18); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.frow.together { background: var(--brown); color: var(--on-brown); }
+.ft b { display: block; font-size: 13px; font-weight: 800; }
+.ft small { font-size: 11px; color: var(--muted); font-weight: 600; }
+.fc { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; }
+.fc svg { width: 18px; height: 18px; flex: none; }
+.fc span { min-width: 0; }
+.fc b { display: block; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc small { font-size: 11px; color: var(--muted); font-weight: 600; }
+.frow.together .fc small { color: inherit; opacity: .75; }
+.fc.free { color: var(--muted); font-weight: 700; font-style: italic; }
+.ftag { position: absolute; right: 8px; top: -7px; font-style: normal; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 7px; background: var(--accent); color: var(--on-accent); }
+.view.anim .frow { animation: slideIn .45s var(--ease) both; animation-delay: calc(120ms + var(--j, 0) * 40ms); }
+.fs:last-child b { font-size: 16px; line-height: 1.6; }

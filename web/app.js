@@ -336,6 +336,7 @@ function renderWeek(now) {
       <button class="pill ${weekOffset === 0 ? "white" : "brown"}" data-week="0">Эта неделя</button>
       <button class="pill ${weekOffset === 1 ? "white" : "brown"}" data-week="1">Следующая</button>
       <button class="sq accent" data-today aria-label="Сегодня">${ic("ui_calendar")}</button>
+      <button class="sq brown" data-go="friend" aria-label="${t("withFriend")}">${ic("group")}</button>
     </div>
     <div class="week">${dates.map((ds) => {
       const d = atTime(ds, "00:00");
@@ -441,6 +442,66 @@ function renderRegular(now) {
   el.querySelectorAll("[data-dow]").forEach((b) => (b.onclick = () => { regularDow = Number(b.dataset.dow); animateNext = true; render(); }));
 }
 
+// ---------- СРАВНЕНИЕ С ДРУГОМ ----------
+let friendDate = null;
+let friendCur = null;
+async function loadFriend() {
+  const id = settings.friend && settings.friend.classId;
+  friendCur = null;
+  if (!id) return render();
+  try { friendCur = await loadCurrentFor(id, false, true); } catch { toast(t("noNet")); }
+  if (view === "friend") render();
+}
+function renderFriend(now) {
+  const el = $("#view-friend");
+  const fid = settings.friend && settings.friend.classId;
+  const mon = mondayOf(now);
+  const dates = [0, 1, 2, 3, 4].map((i) => ymd(addDays(mon, i + (now.getDay() === 6 || now.getDay() === 0 ? 7 : 0))));
+  if (!friendDate || !dates.includes(friendDate)) friendDate = dates.find((d) => d >= ymd(now)) || dates[0];
+  const opts = base.classes.map((c) => `<option value="${esc(c.id)}" ${c.id === fid ? "selected" : ""}>${esc(c.name)}</option>`).join("");
+  let body = `<p class="empty">${t("pickFriend")}</p>`;
+  if (fid && friendCur) {
+    const mine = lessonsNow().filter((l) => l.date === friendDate && !l.removed);
+    const his = buildLessons(base, fid, { ...settings, groups: (settings.friend && settings.friend.groups) || {} }, friendCur.items, dict)
+      .filter((l) => l.date === friendDate && !l.removed);
+    const per = Object.values(base.periods).filter((p) => p.start && p.end).sort((a, b) => (a.start < b.start ? -1 : 1));
+    const at = (hm) => atTime(friendDate, hm);
+    const busy = (list, s, e) => list.find((l) => l.start < e && l.end > s && !l.isBreak);
+    let free = 0, together = 0;
+    const firstStart = (l) => (l.length ? l[0].start : null);
+    const rows = per.map((p) => {
+      const s = at(p.start), e = at(p.end);
+      const a = busy(mine, s, e), b = busy(his, s, e);
+      const inDay = (list) => list.length && s >= firstStart(list) && e <= list[list.length - 1].end;
+      if (!a && !b && !inDay(mine) && !inDay(his)) return "";
+      let cls = "", tag = "";
+      if (!a && !b) { cls = "both-free"; tag = t("bothFree"); free++; }
+      else if (a && b && a.subject === b.subject && a.room === b.room) { cls = "together"; tag = t("together"); together++; }
+      const cell = (l) => (l ? `<div class="fc">${ic(l.icon)}<span><b>${esc(l.subject)}</b><small>${esc(l.room || "")}</small></span></div>` : `<div class="fc free">${t("free")}</div>`);
+      return `<li class="frow ${cls}"><div class="ft"><b>${hmText(p.start)}</b><small>${hmText(p.end)}</small></div>${cell(a)}${cell(b)}${tag ? `<i class="ftag">${tag}</i>` : ""}</li>`;
+    }).join("");
+    const endOf = (list) => (list.length ? list[list.length - 1].endText : "—");
+    const fname = (base.classes.find((c) => c.id === fid) || {}).name || "";
+    body = `
+      <div class="fsum">
+        <div class="fs"><b data-count="${free}">${free}</b><small>${t("commonFree")}</small></div>
+        <div class="fs"><b data-count="${together}">${together}</b><small>${t("togetherCnt")}</small></div>
+        <div class="fs"><b>${endOf(mine)} / ${endOf(his)}</b><small>${t("endTimes")}</small></div>
+      </div>
+      <div class="fhead"><span></span><b>${t("me")}</b><b>${esc(fname)}</b></div>
+      <ul class="frows">${rows || `<li class="empty">${t("noLessons")}</li>`}</ul>`;
+  } else if (fid) body = `<p class="empty">${t("loading")}</p>`;
+  el.innerHTML = topbar() + `
+    <h1 class="title">${t("withFriend")}</h1>
+    <label class="field"><span>${t("friendClass")}</span><select id="friendSel"><option value="">—</option>${opts}</select></label>
+    <div class="chips">${dates.map((ds) => { const d = atTime(ds, "00:00");
+      return `<button class="chip ${ds === friendDate ? "sel" : ""}" data-fd="${ds}">${DAY_SHORT[d.getDay()]} ${d.getDate()}</button>`; }).join("")}</div>
+    ${body}`;
+  $("#friendSel").onchange = (e) => { settings.friend = { classId: e.target.value || null, groups: {} }; saveSettings(); animateNext = true; loadFriend(); };
+  el.querySelectorAll("[data-fd]").forEach((b) => (b.onclick = () => { friendDate = b.dataset.fd; animateNext = true; render(); }));
+  if (fid && !friendCur) loadFriend();
+}
+
 // ---------- навигация и отрисовка ----------
 function go(v) {
   animateNext = true;
@@ -469,6 +530,7 @@ function render() {
   else if (view === "week") renderWeek(now);
   else if (view === "changes") renderChanges(now);
   else if (view === "regular") renderRegular(now);
+  else if (view === "friend") renderFriend(now);
   hydrate();
   if (animateNext) { animateNext = false; animateView(document.querySelector(`.view[data-view="${view}"]`)); }
 }
@@ -479,7 +541,7 @@ function animateView(el) {
   el.classList.remove("anim");
   void el.offsetWidth;
   [...el.children].forEach((c, i) => c.style.setProperty("--i", i));
-  for (const sel of [".item", ".dtile", ".chip", ".dcard", ".tile", ".act", ".sw"]) {
+  for (const sel of [".item", ".dtile", ".chip", ".dcard", ".tile", ".act", ".sw", ".frow", ".bell"]) {
     el.querySelectorAll(sel).forEach((c, j) => c.style.setProperty("--j", j));
   }
   el.querySelectorAll(".dcard").forEach((d) => d.querySelectorAll(".bars i").forEach((b, k) => b.style.setProperty("--k", k)));
