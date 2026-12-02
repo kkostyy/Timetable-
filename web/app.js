@@ -710,6 +710,7 @@ function openSettings() {
   fillSchool();
   $("#langSeg").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === settings.lang));
   $("#optBreaks").checked = settings.showBreaks !== false;
+  $("#optRemind").value = String(settings.remind ?? 5);
   $("#optHideNew").checked = (settings.hide || []).length > 0;
   $("#bgNote").textContent = store.get("bg", null) ? "Сейчас стоит твоё фото." : "Сейчас карточка в цветах темы.";
   $("#installNote").hidden = !!native;
@@ -737,6 +738,7 @@ $("#langSeg").onclick = (e) => {
   fillGroups();
 };
 $("#optBreaks").onchange = (e) => { settings.showBreaks = e.target.checked; saveSettings(); };
+$("#optRemind").onchange = (e) => { settings.remind = Number(e.target.value); saveSettings(); };
 $("#optHideNew").onchange = (e) => { settings.hide = e.target.checked ? ["uussisserändaja"] : []; saveSettings(); };
 
 $("#profName").oninput = (e) => {

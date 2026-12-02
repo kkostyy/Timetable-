@@ -223,6 +223,24 @@ class LessonWidget : AppWidgetProvider() {
             )
             val am = ctx.getSystemService(AlarmManager::class.java)
             am.setAndAllowWhileIdle(AlarmManager.RTC, at + 1000, pi)
+            scheduleReminder(ctx, repo, repo.lessons(base, id, cur.items))
+        }
+
+        /** Напоминание за N минут до ближайшего урока (N из настроек, 0 — выкл). */
+        private fun scheduleReminder(ctx: Context, repo: Repo, lessons: List<Lesson>) {
+            val mins = repo.settings.optInt("remind", 5)
+            val am = ctx.getSystemService(AlarmManager::class.java)
+            val intent = Intent(ctx, ReminderReceiver::class.java)
+            val now = System.currentTimeMillis()
+            val next = if (mins > 0) lessons.firstOrNull { !it.removed && !it.isBreak && it.start - mins * 60_000L > now } else null
+            if (next != null) {
+                intent.putExtra("title", "$mins мин: ${next.subject}")
+                intent.putExtra("text", listOf(if (next.room.isNotBlank()) "каб. ${next.room}" else "", "${next.startText}–${next.endText}", if (next.changed) "замена" else "")
+                    .filter { it.isNotBlank() }.joinToString(" · "))
+            }
+            val pi = PendingIntent.getBroadcast(ctx, 8, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            if (next == null) { am.cancel(pi); return }
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.start - mins * 60_000L, pi)
         }
     }
 }

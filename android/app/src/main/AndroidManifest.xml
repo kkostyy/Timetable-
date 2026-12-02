@@ -37,6 +37,8 @@
                 android:resource="@xml/lesson_widget" />
         </receiver>
 
+        <receiver android:name=".ReminderReceiver" android:exported="false" />
+
         <receiver
             android:name=".BootReceiver"
             android:exported="true">

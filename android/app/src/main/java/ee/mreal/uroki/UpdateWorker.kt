@@ -86,3 +86,19 @@ class BootReceiver : BroadcastReceiver() {
         LessonWidget.updateAll(ctx)
     }
 }
+
+/** Показывает напоминание перед уроком и ставит следующее. */
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        val title = intent.getStringExtra("title") ?: return
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("remind", "Напоминания перед уроком", NotificationManager.IMPORTANCE_HIGH))
+        if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(ctx, "remind").setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle(title).setContentText(intent.getStringExtra("text") ?: "")
+            .setContentIntent(open).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH).build()
+        NotificationManagerCompat.from(ctx).notify(2002, n)
+        LessonWidget.updateAll(ctx)
+    }
+}

@@ -139,6 +139,8 @@ const PHRASES = [
   ["мая", "mai", "May"], ["июня", "juuni", "June"], ["июля", "juuli", "July"], ["августа", "august", "August"],
   ["сентября", "september", "September"], ["октября", "oktoober", "October"], ["ноября", "november", "November"], ["декабря", "detsember", "December"],
   ["класс", "klass", "class"], ["время", "aeg", "time"],
+  ["Напоминание перед уроком (приложение)", "Meeldetuletus enne tundi (rakendus)", "Reminder before lesson (app)"],
+  ["За 3 мин", "3 min enne", "3 min before"], ["За 5 мин", "5 min enne", "5 min before"], ["За 10 мин", "10 min enne", "10 min before"], ["Выкл", "Väljas", "Off"],
   ["Уроки", "Tunnid", "Lessons"], ["Поделиться", "Jaga", "Share"], ["На экран Домой", "Lisa avaekraanile", "Add to Home Screen"],
   ["Добавить на главный экран", "Lisa avaekraanile", "Add to Home screen"],
   ["Кофе", "Kohv", "Coffee"], ["Ночь", "Öö", "Night"], ["Океан", "Ookean", "Ocean"], ["Мята", "Münt", "Mint"],

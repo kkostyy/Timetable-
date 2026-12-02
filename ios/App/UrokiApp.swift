@@ -49,6 +49,7 @@ enum Refresher {
     }
 
     static func checkChanges() async {
+        defer { Task { await Reminders.schedule() } }
         let s = Settings.load()
         guard let id = s.classId, let base = await EduPage.base(s), let cur = await EduPage.current(s, force: true), !cur.offline else { return }
         let today = EduPage.ymdFmt.string(from: Date())
@@ -152,6 +153,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDeleg
             let old = Shared.defaults.string(forKey: "settings")
             Shared.defaults.set(json, forKey: "settings")
             if old != json { WidgetCenter.shared.reloadAllTimelines() }
+            Task { await Reminders.schedule() }
             replyHandler(true, nil)
         case "background":
             for k in ["small", "medium", "large", "wide", "tall"] { try? FileManager.default.removeItem(at: Shared.file("bg_\(k).jpg")) }
@@ -175,5 +177,29 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDeleg
             return
         }
         decisionHandler(.allow)
+    }
+}
+
+// MARK: - Напоминания перед уроком (на ближайшие 36 часов)
+
+enum Reminders {
+    static func schedule() async {
+        let s = Settings.load()
+        let mins = (s.raw["remind"] as? Int) ?? 5
+        let center = UNUserNotificationCenter.current()
+        let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("remind-") }
+        center.removePendingNotificationRequests(withIdentifiers: pending)
+        guard mins > 0, let base = await EduPage.base(s), let cur = await EduPage.current(s) else { return }
+        let now = Date(), horizon = now.addingTimeInterval(36 * 3600)
+        for l in EduPage.lessons(base: base, s: s, items: cur.items) where !l.removed && !l.isBreak {
+            let at = l.start.addingTimeInterval(TimeInterval(-mins * 60))
+            guard at > now, l.start < horizon else { continue }
+            let c = UNMutableNotificationContent()
+            c.title = "\(mins) мин: \(l.subject)"
+            c.body = [l.room.isEmpty ? nil : "каб. \(l.room)", "\(l.startText)–\(l.endText)", l.changed ? "замена" : nil].compactMap { $0 }.joined(separator: " · ")
+            c.sound = .default
+            let trig = UNTimeIntervalNotificationTrigger(timeInterval: at.timeIntervalSinceNow, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: "remind-\(l.date)-\(l.startText)", content: c, trigger: trig))
+        }
     }
 }
