@@ -142,6 +142,28 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        /** Файл из сайта (календарь .ics): открыть в приложении календаря, иначе «Поделиться». */
+        @JavascriptInterface
+        fun shareFile(b64: String, name: String, mime: String) {
+            io.execute {
+                try {
+                    val dir = java.io.File(cacheDir, "share").apply { mkdirs() }
+                    val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "uroki.ics" }
+                    val f = java.io.File(dir, safe)
+                    f.writeBytes(Base64.decode(b64, Base64.DEFAULT))
+                    val uri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, "$packageName.share", f)
+                    val type = mime.takeIf { Regex("^[a-z]+/[a-z0-9.+-]+$").matches(it) } ?: "application/octet-stream"
+                    val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    runOnUiThread {
+                        try { startActivity(Intent.createChooser(view, null).putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf<android.os.Parcelable>(send))) }
+                        catch (_: Exception) { startActivity(Intent.createChooser(send, null)) }
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+
         @JavascriptInterface
         fun getTahvel(): String = repo.file("tahvel.json").takeIf { it.exists() }?.readText() ?: ""
 

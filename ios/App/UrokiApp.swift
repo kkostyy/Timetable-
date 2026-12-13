@@ -186,6 +186,19 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDeleg
                 top.present(vc, animated: true)
             }
             replyHandler(true, nil)
+        case "shareFile":
+            guard let b64 = body["b64"] as? String, let data = Data(base64Encoded: b64) else { replyHandler(nil, "bad file"); return }
+            let raw = (body["name"] as? String) ?? "uroki.ics"
+            let safe = String(raw.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) || ".-_".unicodeScalars.contains($0) ? Character($0) : "_" })
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(safe.isEmpty ? "uroki.ics" : safe)
+            do { try data.write(to: url, options: .atomic) } catch { replyHandler(nil, "write failed"); return }
+            let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            if let top = Self.topController() {
+                vc.popoverPresentationController?.sourceView = top.view
+                vc.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 1, height: 1)
+                top.present(vc, animated: true)
+            }
+            replyHandler(true, nil)
         case "getTahvel":
             replyHandler((try? String(contentsOf: Shared.file("tahvel.json"))) ?? "", nil)
         case "syncTahvel":

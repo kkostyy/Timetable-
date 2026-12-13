@@ -166,6 +166,46 @@ function withBreaks(day, now) {
 }
 
 // ---------- поделиться днём: картинка в цветах темы ----------
+// ---------- файлы: календарь ----------
+async function shareFile(text, name, mime) {
+  const b64 = btoa(unescape(encodeURIComponent(text)));
+  if (window.AndroidBridge && window.AndroidBridge.shareFile) return window.AndroidBridge.shareFile(b64, name, mime);
+  const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.bridge;
+  if (h) { try { await h.postMessage({ type: "shareFile", b64, name, mime }); return; } catch {} }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: mime }));
+  a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+function buildIcs(now = new Date()) {
+  const today = ymd(now);
+  const ls = lessonsNow().filter((l) => !l.isBreak && !l.removed && l.date >= today);
+  const utc = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const x = (v) => String(v || "").replace(/[\\;,]/g, (m) => "\\" + m).replace(/\n/g, "\\n");
+  const fold = (line) => { const out = []; let r = line; while (r.length > 70) { out.push(r.slice(0, 70)); r = " " + r.slice(70); } out.push(r); return out.join("\r\n"); };
+  const upd = base && base.fetched ? new Date(base.fetched) : now;
+  const updText = `${t("Обновлено")} ${upd.toLocaleString(settings.lang === "en" ? "en-GB" : settings.lang === "et" ? "et-EE" : "ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
+  const c = cls();
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Uroki//Timetable//RU", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    `X-WR-CALNAME:${x(t("Уроки") + (c ? " · " + c.name : ""))}`, "X-PUBLISHED-TTL:PT12H"];
+  for (const l of ls) {
+    const note = noteOf(l);
+    const desc = [l.teacher, l.groups.length ? l.groups.join(", ") : "", note ? (note.test ? t("Контрольная") + ": " : "") + note.text : "", l.changed ? t("замена") : "", updText].filter(Boolean).join("\n");
+    lines.push("BEGIN:VEVENT", `UID:${l.date}-${l.startText.replace(":", "")}-${settings.classId}@uroki`, `DTSTAMP:${utc(now)}`,
+      `DTSTART:${utc(l.start)}`, `DTEND:${utc(l.end)}`,
+      `SUMMARY:${x((l.changed ? "↺ " : "") + (note && note.test ? "✎ " : "") + l.subject)}`,
+      l.room ? `LOCATION:${x(t("каб.") + " " + l.room)}` : "", `DESCRIPTION:${x(desc)}`, "END:VEVENT");
+  }
+  lines.push("END:VCALENDAR");
+  return { text: lines.filter(Boolean).map(fold).join("\r\n") + "\r\n", count: ls.length };
+}
+async function exportCalendar() {
+  const { text, count } = buildIcs();
+  if (!count) return toast("Нет будущих уроков для календаря", 3500, "err");
+  await shareFile(text, `uroki-${(cls() || {}).name || "class"}.ics`.replace(/[^A-Za-z0-9._-]/g, "_"), "text/calendar");
+  toast(`${count} ${plural(count, "урок", "урока", "уроков")} в календарь. После замен выгрузи ещё раз`, 5000, "ok");
+}
+
 async function shareDay(dateStr) {
   const now = new Date();
   const ls = lessonsNow().filter((l) => l.date === dateStr && !l.removed && !l.isBreak);
@@ -317,6 +357,7 @@ function renderDList(now) {
     const list = dFilter ? d.grades.filter((g) => g.subject === dFilter) : d.grades;
     body = `<div class="dstats one"><div class="dstat"><b>${avgOf(list)}</b><span>${dFilter ? esc(subjTr(dFilter)) : "Средний балл"} · ${list.length}</span></div></div>
       ${subs.length > 1 ? `<div class="chips dchips"><button class="chip ${dFilter ? "" : "on"}" data-df="">Все</button>${subs.map((x) => `<button class="chip ${x === dFilter ? "on" : ""}" data-df="${esc(x)}">${esc(subjTr(x))} <small>${avgOf(d.grades.filter((g) => g.subject === x))}</small></button>`).join("")}</div>` : ""}
+      <small class="note">Простое среднее по оценкам из Tahvel, не официальная итоговая оценка</small>
       <section class="block">${list.length ? `<ul class="items">${list.map(gradeRow).join("")}</ul>` : `<small class="note">Оценок нет.</small>`}</section>`;
   } else {
     const late = d.absences.filter((a) => a.kind === "late"), miss = d.absences.filter((a) => a.kind !== "late");
@@ -355,7 +396,8 @@ function editNote(l) {
   dlg.innerHTML = `<div class="note-box block" role="dialog" aria-modal="true" aria-label="Заметка к уроку">
       <div class="block-h">${ic(l.icon)}${esc(l.subject)}</div>
       <small class="note">${dayLabel(l.date, new Date())} · ${l.startText}–${l.endText}${l.room ? " · каб. " + esc(l.room) : ""}${l.teacher ? " · " + esc(l.teacher) : ""}</small>
-      <textarea id="noteText" rows="4" maxlength="500" placeholder="Что задано: упр. 5 стр. 40, контрольная, взять линейку…">${esc(cur ? cur.text : "")}</textarea>
+      <textarea id="noteText" rows="4" maxlength="500" placeholder="Что задано: упр. 5 стр. 40, взять линейку…">${esc(cur ? cur.text : "")}</textarea>
+      <label class="toggle"><input type="checkbox" id="noteTest" ${cur && cur.test ? "checked" : ""}> <span>Контрольная или тест</span></label>
       <div class="row"><button class="pill white" id="noteSave">Сохранить</button>${cur ? `<button class="pill brown" id="noteDel">Удалить</button>` : ""}
         <button class="pill dark" id="noteCancel">Отмена</button></div>
       ${l.hideKey ? `<button class="linkbtn" id="noteHide">Скрыть этот урок (каждую неделю)</button>` : ""}
@@ -367,9 +409,10 @@ function editNote(l) {
   dlg.onclick = (e) => { if (e.target === dlg) close(); };
   $("#noteCancel").onclick = close;
   $("#noteSave").onclick = () => {
-    setNote(key, $("#noteText").value);
-    const n = notes(); if (n[key]) { n[key].subject = l.subject; store.set("notes", n); }
-    close(); render(); toast("Заметка сохранена");
+    const isTest = $("#noteTest").checked;
+    setNote(key, $("#noteText").value || (isTest ? t("Контрольная") : ""));
+    const n = notes(); if (n[key]) { n[key].subject = l.subject; n[key].test = isTest || undefined; store.set("notes", n); }
+    close(); render(); toast(isTest ? "Контрольная отмечена, отсчёт на главной" : "Заметка сохранена", 3500, "ok");
   };
   if (cur) $("#noteDel").onclick = () => { setNote(key, ""); close(); render(); };
   if (l.hideKey) $("#noteHide").onclick = () => {
@@ -416,7 +459,7 @@ function item(l, now, extra = "") {
   const sub = [extra, l.room && `каб. ${esc(l.room)}`, l.isBreak ? "" : `${l.period} урок`, l.groups.length && esc(l.groups.join(", "))].filter(Boolean).join(" · ");
   const nt = noteOf(l);
   return `<li class="item ${state}" data-note="${esc(noteKey(l))}"><div class="t52">${ic(l.icon)}</div>
-    <div><div class="nm"><span>${esc(l.subject)}</span>${tag}</div><div class="sb">${sub}</div>${l.teacher && settings.showTeachers !== false ? `<div class="tch">${esc(l.teacher)}</div>` : ""}${nt ? `<div class="hw">${ic("ui_list")}<span>${esc(nt.text)}</span></div>` : ""}</div>
+    <div><div class="nm"><span>${esc(l.subject)}</span>${tag}</div><div class="sb">${sub}</div>${l.teacher && settings.showTeachers !== false ? `<div class="tch">${esc(l.teacher)}</div>` : ""}${nt ? `<div class="hw${nt.test ? " test" : ""}">${ic(nt.test ? "ui_flag" : "ui_list")}<span>${esc(nt.text)}</span></div>` : ""}</div>
     <div class="amt">${l.startText}<small>${l.endText}</small></div></li>`;
 }
 
@@ -538,9 +581,34 @@ function renderHome(now) {
 }
 
 // ---------- «Что задано» и кнопки дневника на главной ----------
-function renderHomework(el, now) {
+function upcomingTests(now) {
   const today = ymd(now);
-  const all = lessonsNow().filter((l) => l.date >= today && !l.removed && noteOf(l)).slice(0, 6);
+  return Object.entries(notes()).filter(([, v]) => v && v.test).map(([k, v]) => {
+    const [sc, cl, date, time] = k.split("|");
+    return { key: k, sc, cl, date, time, v };
+  }).filter((x) => x.sc === settings.school && x.cl === String(settings.classId) && x.date >= today)
+    .sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
+}
+function daysUntil(date, now) { return Math.round((atTime(date, "12:00") - atTime(ymd(now), "12:00")) / 864e5); }
+function renderTests(el, now) {
+  const list = upcomingTests(now).slice(0, 4);
+  if (!list.length) return;
+  const box = document.createElement("section");
+  box.className = "block tests";
+  box.innerHTML = `<div class="block-h">Контрольные</div><ul class="items">${list.map((x) => {
+    const n = daysUntil(x.date, now);
+    const when = n === 0 ? t("сегодня") : n === 1 ? t("завтра") : `${n} ${plural(n, "день", "дня", "дней")}`;
+    const subj = x.v.subject || "";
+    return `<li class="item${n <= 1 ? " soon" : ""}" data-note="${esc(x.key)}"><div class="t52">${ic(iconForSubj(subj))}</div>
+      <div><div class="nm"><span>${esc(subj)}</span></div><div class="sb">${dayLabel(x.date, now)} · ${hmText(x.time)}</div>${x.v.text ? `<div class="hw test">${ic("ui_flag")}<span>${esc(x.v.text)}</span></div>` : ""}</div>
+      <div class="cd">${n > 1 ? `<b>${n}</b><small>${plural(n, "день", "дня", "дней")}</small>` : `<b class="w">${when}</b>`}</div></li>`;
+  }).join("")}</ul>`;
+  el.appendChild(box);
+}
+function renderHomework(el, now) {
+  renderTests(el, now);
+  const today = ymd(now);
+  const all = lessonsNow().filter((l) => l.date >= today && !l.removed && noteOf(l) && !noteOf(l).test).slice(0, 6);
   const tv = tahvel && usesTahvel() ? tahvel.tasks.filter((x) => x.date && x.date >= today).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, 5) : [];
   const box = document.createElement("section");
   box.className = "block hw-block";
@@ -635,6 +703,7 @@ function renderWeek(now) {
     }).join("")}</div>
     <div class="sechdr">${ic("ui_calendar")}<span>${longDate(sel)}</span>
       ${day.some((l) => !l.removed) ? `<button class="rbtn" data-share="${selectedDate}" aria-label="Поделиться днём">${ic("ui_share")}</button>` : ""}
+      <button class="rbtn" data-ics aria-label="В календарь телефона">${ic("ui_download")}</button>
       <button class="rbtn" data-go="profile" aria-label="Мои группы">${ic("ui_filter")}</button></div>
     <ul class="items">${day.length ? withBreaks(day, now) : `<li class="empty">Уроков нет</li>`}</ul>`;
   el.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { selectedDate = b.dataset.d; render(); }));
@@ -733,6 +802,51 @@ function renderRegular(now) {
   el.querySelectorAll("[data-dow]").forEach((b) => (b.onclick = () => { regularDow = Number(b.dataset.dow); render(); }));
 }
 
+// ---------- ссылка и QR для друга ----------
+const SITE = "https://kkostyy.github.io/Timetable-/";
+const b64u = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = (s) => decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/"))));
+function myFriendLink() {
+  const site = !native && /github\.io$/.test(location.hostname) ? location.origin + location.pathname : SITE;
+  const g = settings.groups || {};
+  return `${site}#f=${b64u(JSON.stringify({ s: settings.school, c: settings.classId, g: Object.keys(g).length ? g : undefined }))}`;
+}
+function applyFriendLink(text) {
+  const m = /#f=([A-Za-z0-9_-]+)/.exec(text || "");
+  if (!m) return false;
+  let o; try { o = JSON.parse(unb64u(m[1])); } catch { toast("Ссылка не читается", 3500, "err"); return true; }
+  if (!o || !o.c) { toast("Ссылка не читается", 3500, "err"); return true; }
+  if (o.s !== settings.school) { toast(`Друг из другой школы (${o.s}). Сравнение работает внутри одной школы`, 5000, "err"); return true; }
+  settings.friend = { classId: String(o.c), groups: o.g || {} };
+  friendCur = null; saveSettings();
+  toast("Расписание друга добавлено", 3500, "ok");
+  go("friend"); loadFriend();
+  return true;
+}
+function showMyQr() {
+  const link = myFriendLink();
+  let svg = "";
+  try { const q = window.qrcode(0, "M"); q.addData(link); q.make(); svg = q.createSvgTag({ cellSize: 4, margin: 3, scalable: true }); } catch {}
+  const c = cls();
+  const dlg = document.createElement("div");
+  dlg.className = "note-dlg";
+  dlg.innerHTML = `<div class="note-box block qr-box" role="dialog" aria-modal="true" aria-label="Мой QR-код">
+      <div class="block-h">Мой QR-код</div>
+      <small class="note">Друг наводит камеру, открывается сайт и сравнение с тобой. В ссылке только школа, класс${Object.keys(settings.groups || {}).length ? " и группы" : ""}.</small>
+      <div class="qr">${svg}<span>${esc(c ? c.name : "")}</span></div>
+      <div class="row"><button class="pill white" id="qrCopy">Копировать</button><button class="pill dark" id="qrClose">Готово</button></div>
+    </div>`;
+  document.body.appendChild(dlg);
+  translateDom(dlg);
+  const close = () => dlg.remove();
+  dlg.onclick = (e) => { if (e.target === dlg) close(); };
+  $("#qrClose").onclick = close;
+  $("#qrCopy").onclick = async () => {
+    try { if (native && native.copy) native.copy(link); else await navigator.clipboard.writeText(link); toast("Ссылка скопирована", 3000, "ok"); }
+    catch { toast(link, 8000); }
+  };
+}
+
 // ---------- СРАВНЕНИЕ С ДРУГОМ ----------
 let friendDate = null;
 let friendCur = null;
@@ -784,10 +898,14 @@ function renderFriend(now) {
   } else if (fid) body = `<p class="empty">${t("loading")}</p>`;
   el.innerHTML = topbar() + `
     <h1 class="title">${t("withFriend")}</h1>
+    <div class="fqr"><button class="act accent" id="myQr">${ic("ui_qr")}Мой QR-код</button>
+      <div class="link-row"><input id="friendLink" type="url" inputmode="url" placeholder="Ссылка друга" autocomplete="off"><button class="sq brown" id="friendLinkGo" aria-label="Открыть ссылку">${ic("ui_arrow")}</button></div></div>
     <label class="field"><span>${t("friendClass")}</span><select id="friendSel"><option value="">—</option>${opts}</select></label>
     <div class="chips">${dates.map((ds) => { const d = atTime(ds, "00:00");
       return `<button class="chip ${ds === friendDate ? "sel" : ""}" data-fd="${ds}">${DAY_SHORT[d.getDay()]} ${d.getDate()}</button>`; }).join("")}</div>
     ${body}`;
+  $("#myQr").onclick = showMyQr;
+  $("#friendLinkGo").onclick = () => { if (!applyFriendLink($("#friendLink").value)) toast("Вставь ссылку вида …#f=…", 3500, "err"); };
   $("#friendSel").onchange = (e) => { settings.friend = { classId: e.target.value || null, groups: {} }; saveSettings(); loadFriend(); };
   el.querySelectorAll("[data-fd]").forEach((b) => (b.onclick = () => { friendDate = b.dataset.fd; render(); }));
   if (fid && !friendCur) loadFriend();
@@ -811,6 +929,7 @@ document.addEventListener("click", (e) => {
   if (b) { go(b.dataset.go); return; }
   const sh = e.target.closest("[data-share]");
   if (sh) { shareDay(sh.dataset.share); return; }
+  if (e.target.closest("[data-ics]")) { exportCalendar(); return; }
   const it = e.target.closest(".item[data-note]");
   if (it && !it.classList.contains("removed")) {
     const l = lessonsNow().find((x) => noteKey(x) === it.dataset.note && !x.removed);
@@ -871,10 +990,13 @@ function animateView(el) {
 
 // ---------- тост ----------
 let toastT;
-function toast(text, ms = 3500) {
+function toast(text, ms = 3500, kind = "info") {
   const t = $("#toast");
-  t.textContent = translateText(text);
+  t.className = "toast " + kind;
+  t.innerHTML = `<i class="tic">${ic(kind === "ok" ? "ui_check" : kind === "err" ? "ui_plus" : "ui_clock")}</i><span></span>`;
+  t.querySelector("span").textContent = translateText(text);
   t.hidden = false;
+  t.style.animation = "none"; void t.offsetWidth; t.style.animation = "";
   clearTimeout(toastT);
   toastT = setTimeout(() => (t.hidden = true), ms);
 }
@@ -1049,6 +1171,7 @@ function openSettings() {
   $("#optTeachers").checked = settings.showTeachers !== false;
   $("#optRemind").value = String(settings.remind ?? 5);
   $("#optDiary").value = settings.diary || "auto";
+  $("#optGlow").value = settings.glow || "hover";
   const nh = ((settings.hidden || {})[settings.classId] || []).length;
   $("#unhideBtn").hidden = !nh;
   $("#unhideBtn").textContent = `${t("Вернуть скрытые уроки")} (${nh})`;
@@ -1079,6 +1202,7 @@ $("#langSeg").onclick = (e) => {
   schoolChanges = null;
   fillGroups();
 };
+$("#optGlow").onchange = (e) => { settings.glow = e.target.value; document.documentElement.dataset.glow = settings.glow; saveSettings(); };
 $("#optBreaks").onchange = (e) => { settings.showBreaks = e.target.checked; saveSettings(); };
 $("#optTeachers").onchange = (e) => { settings.showTeachers = e.target.checked; saveSettings(); };
 $("#optRemind").onchange = (e) => { settings.remind = Number(e.target.value); saveSettings(); };
@@ -1207,6 +1331,7 @@ async function start() {
   dict = makeDict(d, ic2);
   setLang(settings.lang);
   applyTheme(theme);
+  document.documentElement.dataset.glow = settings.glow || "hover";
   await updateCardBg();
   hydrate();
   // ?school=<ссылка>&class=<id> — открыть сразу нужную школу
@@ -1221,6 +1346,10 @@ async function start() {
   await loadTahvel();
   render();
   await refresh(false);
+  if (location.hash.startsWith("#f=") && settings.classId) {
+    const h = location.hash; history.replaceState(null, "", location.pathname + location.search);
+    applyFriendLink(h);
+  }
   if (!settings.classId) go("profile");
   else if (native) { saveSettings(); if (!store.get("widgetBgPushed2", false)) { await pushWidgetBackground(); store.set("widgetBgPushed2", true); } }
   const busyView = () => view === "settings" || view === "profile";
