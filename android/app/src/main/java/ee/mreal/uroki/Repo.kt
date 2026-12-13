@@ -83,8 +83,8 @@ class Repo(private val ctx: Context) {
             return runCatching { android.graphics.Color.parseColor(v) }.getOrDefault(android.graphics.Color.parseColor(d))
         }
         return Theme(
-            c("text", "#FFFFFF"), c("muted", "#A39684"), c("accent", "#FDE58A"), c("onAccent", "#1A140E"),
-            c("brown", "#8A6A48"), c("onBrown", "#FFFFFF"), c("card", "#221B15"), c("card2", "#2E251D"),
+            c("text", "#EDEDED"), c("muted", "#A1A1A6"), c("accent", "#E9A23B"), c("onAccent", "#1A1206"),
+            c("brown", "#2A2A2F"), c("onBrown", "#EDEDED"), c("card", "#18181B"), c("card2", "#222226"),
         )
     }
 

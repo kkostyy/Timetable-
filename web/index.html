@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Уроки</title>
   <meta name="description" content="Расписание EduPage с заменами: следующий урок, кабинет, неделя, замены всей школы.">
-  <meta name="theme-color" content="#14100C">
+  <meta name="theme-color" content="#0B0B0C">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Уроки">
@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="wall" aria-hidden="true"></div>
   <main id="app">
     <section class="view" id="view-home" data-view="home"></section>
     <section class="view" id="view-week" data-view="week" hidden></section>
@@ -80,11 +81,8 @@
         <div class="block-h"><svg data-i="ui_palette"></svg>Тема</div>
         <div class="swatches" id="themeSwatches"></div>
         <div class="custom" id="customColors" hidden>
-          <label>Фон <input type="color" name="bg"></label>
-          <label>Карточки <input type="color" name="card"></label>
-          <label>Плитки <input type="color" name="brown"></label>
-          <label>Акцент <input type="color" name="accent"></label>
-          <label>Текст <input type="color" name="text"></label>
+          <label>Цвет 1 <input type="color" name="a"></label>
+          <label>Цвет 2 <input type="color" name="b"></label>
         </div>
       </div>
 

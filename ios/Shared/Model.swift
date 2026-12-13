@@ -72,10 +72,10 @@ struct Theme {
 
     init(_ t: [String: Any]) {
         func c(_ k: String, _ d: String) -> Color { Color(hex: (t[k] as? String) ?? d) ?? Color(hex: d)! }
-        text = c("text", "#FFFFFF"); muted = c("muted", "#A39684")
-        accent = c("accent", "#FDE58A"); onAccent = c("onAccent", "#1A140E")
-        brown = c("brown", "#8A6A48"); onBrown = c("onBrown", "#FFFFFF")
-        card = c("card", "#221B15"); card2 = c("card2", "#2E251D"); bg = c("bg", "#14100C")
+        text = c("text", "#EDEDED"); muted = c("muted", "#A1A1A6")
+        accent = c("accent", "#E9A23B"); onAccent = c("onAccent", "#1A1206")
+        brown = c("brown", "#2A2A2F"); onBrown = c("onBrown", "#EDEDED")
+        card = c("card", "#18181B"); card2 = c("card2", "#222226"); bg = c("bg", "#0B0B0C")
     }
 }
 

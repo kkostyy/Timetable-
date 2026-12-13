@@ -21,7 +21,7 @@ struct UrokiApp: App {
         WindowGroup {
             WebScreen()
                 .ignoresSafeArea()
-                .background(Color(hex: "#14100C"))
+                .background(Color(hex: "#0B0B0C"))
                 .preferredColorScheme(.dark)
         }
         .onChange(of: phase) { p in

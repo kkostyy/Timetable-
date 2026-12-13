@@ -3,7 +3,7 @@ import {
   changeKey, ymd, addDays, mondayOf, atTime, DAY_SHORT, DAY_FULL, pad, DEFAULT_OPTIONS,
   DEFAULT_SCHOOL, parseEduLink, hmText,
 } from "./core.js";
-import { PRESETS, resolveTheme, applyTheme } from "./theme.js";
+import { PRESETS, resolveTheme, applyTheme, gradOf } from "./theme.js";
 import { t, setLang, translateDom, translateText } from "./i18n.js";
 
 const CHECK_MIN = 30;
@@ -925,7 +925,7 @@ function fillGroups() {
 function fillThemes() {
   $("#themeSwatches").innerHTML = [...PRESETS, { ...theme, id: "custom", name: "Свои" }].map((p) => `
     <button class="sw ${p.id === theme.id ? "on" : ""}" data-id="${p.id}" aria-label="Тема ${esc(p.name)}">
-      <i style="background:${p.bg}"><u style="background:${p.brown}"></u><b style="background:${p.accent}"></b></i>${esc(p.name)}</button>`).join("");
+      <i style="background:${gradOf(p)}"></i>${esc(p.name)}</button>`).join("");
   const c = $("#customColors");
   c.hidden = theme.id !== "custom";
   c.querySelectorAll("input").forEach((i) => { i.value = theme[i.name]; });
@@ -942,7 +942,7 @@ function themeChanged() {
 $("#themeSwatches").onclick = (e) => {
   const b = e.target.closest(".sw");
   if (!b) return;
-  const t = b.dataset.id === "custom" ? { id: "custom", bg: theme.bg, card: theme.card, brown: theme.brown, accent: theme.accent, text: theme.text } : { id: b.dataset.id };
+  const t = b.dataset.id === "custom" ? { id: "custom", a: theme.a, b: theme.b } : { id: b.dataset.id };
   settings.theme = t;
   theme = resolveTheme(t);
   fillThemes();
@@ -951,7 +951,7 @@ $("#themeSwatches").onclick = (e) => {
 $("#customColors").oninput = (e) => {
   const i = e.target;
   if (!i.name) return;
-  const t = { id: "custom", bg: theme.bg, card: theme.card, brown: theme.brown, accent: theme.accent, text: theme.text, [i.name]: i.value };
+  const t = { id: "custom", a: theme.a, b: theme.b, [i.name]: i.value };
   settings.theme = t;
   theme = resolveTheme(t);
   applyTheme(theme);
