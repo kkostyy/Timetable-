@@ -1,4 +1,10 @@
 @font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal; font-display: swap; font-weight: 100 800;
+  src: url(fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+2013, U+2212;
+}
+@font-face {
   font-family: "Inter";
   font-style: normal; font-display: swap; font-weight: 100 900;
   src: url(fonts/inter-cyrillic-wght-normal.woff2) format("woff2");
@@ -300,10 +306,6 @@ select option { color: #000; }
 
 /* появление экрана: блоки по очереди */
 .view.anim > * { animation: rise .4s var(--ease) both; animation-delay: calc(var(--i, 0) * 60ms); }
-.view.anim .item { animation: slideIn .45s var(--ease) both; animation-delay: calc(120ms + var(--j, 0) * 40ms); }
-.view.anim .dtile, .view.anim .chip, .view.anim .sw { animation: pop .45s var(--spring) both; animation-delay: calc(80ms + var(--j, 0) * 30ms); }
-.view.anim .dcard { animation: rise .55s var(--ease) both; animation-delay: calc(150ms + var(--j, 0) * 60ms); }
-.view.anim .tile, .view.anim .lesson, .view.anim .act { animation: pop .55s var(--spring) both; animation-delay: calc(140ms + var(--j, 0) * 70ms); }
 
 /* кольца и полосы заполняются */
 .view.anim .ring .pr, .view.anim .ls-ring .pr { animation: ringIn 1.1s var(--ease) .25s both; }
@@ -312,7 +314,7 @@ select option { color: #000; }
 .ring .pr, .ls-ring .pr { transition: stroke-dashoffset .6s var(--ease); }
 
 /* «Сейчас» мигает точкой */
-.ls-status.on::before, .ls-status::before { animation: blink 2.4s ease-in-out infinite; }
+.ls-status.on::before { animation: blink 2.4s ease-in-out infinite; }
 .badge-dot { animation: pop .4s var(--spring) both; }
 
 /* нажатия */
@@ -322,7 +324,6 @@ button, .pill, .act, .chip, .dtile, .rbtn, .sq, .tile .go, .item, .prof-row, .sw
 button:active, .pill:active, .act:active, .chip:active, .dtile:active, .rbtn:active, .sq:active, .tile .go:active, .prof-row:active, .sw:active, label.pill:active { transform: scale(.96); }
 .tabbar button.on svg { animation: bounce .45s var(--spring); }
 .tabbar button { transition: background-color .3s var(--ease), color .3s ease, transform .18s var(--ease); }
-.dtile.sel, .chip.sel { animation: bounce .4s var(--spring); }
 .tile .go:hover { transform: translateX(3px); }
 
 /* тост */
@@ -421,7 +422,6 @@ body, .block, .tile, .lesson, .hold, .tabbar, .item .t52, .dtile, .chip, .pill, 
 .frow.together .fc small { color: inherit; opacity: .75; }
 .fc.free { color: var(--muted); font-weight: 700; font-style: italic; }
 .ftag { position: absolute; right: 8px; top: -7px; font-style: normal; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 7px; background: var(--grad); color: var(--on-accent); }
-.view.anim .frow { animation: slideIn .45s var(--ease) both; animation-delay: calc(120ms + var(--j, 0) * 40ms); }
 .fs:last-child b { font-size: 16px; line-height: 1.6; }
 
 .subj-groups { background: var(--card2); border-radius: 14px; padding: 10px 12px; }
@@ -670,3 +670,11 @@ select option { background: #1c1c20; color: #ededed; }
 /* быстрее закрытие, плавнее открытие */
 button, .pill, .act, .chip, .dtile, .rbtn, .sq { transition: transform .15s var(--spring), background-color .2s ease, color .2s ease, box-shadow .25s ease, filter .2s ease, border-color .2s ease; }
 button:active, .pill:active, .act:active, .chip:active, .dtile:active, .rbtn:active, .sq:active { transform: scale(.96); }
+
+/* unslop: тихие заголовки блоков, дни без капса, табло-цифры */
+.block-h > svg { display: none; }
+.week .wd { text-transform: none; letter-spacing: 0; font-size: 12px; }
+.big, .bell-count, .ls-ring b, .ls-room b, .item .amt, .ls-cells div:not(:last-child) b, .dtile { font-family: "JetBrains Mono", var(--mono); font-feature-settings: "liga" 0, "calt" 0; letter-spacing: -.02em; }
+.big { font-weight: 600; }
+.big small, .ls-ring small { font-family: Inter, system-ui, sans-serif; letter-spacing: 0; }
+.tile .big2.quiet { color: var(--t2); font-weight: 600; margin: auto 0; }

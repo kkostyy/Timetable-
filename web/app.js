@@ -440,7 +440,7 @@ function renderHome(now) {
   const name = (settings.profile && settings.profile.name || "").trim();
   const hdr = `<div class="hdr">
       <button class="avatar" data-go="profile" aria-label="Профиль">${avatarHtml(c)}</button>
-      <div class="hello"><b>Привет${name ? ", " + esc(name) : c ? ", " + esc(c.name) : ""}!</b><small>${longDate(now)}${name && c ? " · " + esc(c.name) : ""}</small></div>
+      <div class="hello"><b>${c ? esc(c.name) : "Уроки"}</b><small>${longDate(now)}</small></div>
       <button class="rbtn" data-go="settings" aria-label="Настройки"><span class="menu-ic"><i></i><i></i><i></i></span></button>
     </div>`;
   if (!c) {
@@ -448,7 +448,7 @@ function renderHome(now) {
       <div class="hold">
         <div class="lesson${cardBgUrl ? " photo" : ""}"${cardBgUrl ? ` style="background-image:url(${cardBgUrl})"` : ""}>
           <div class="ls-art">${ic("ui_school")}</div>
-          <div class="ls-top"><span class="ls-status">Начнём</span></div>
+          <div class="ls-top"><span class="ls-status idle">Начнём</span></div>
           <div class="ls-subj">Выбери свой класс</div>
           <div class="ls-note">${esc(settings.school)}</div>
         </div>
@@ -465,8 +465,9 @@ function renderHome(now) {
   const pct = todayL.length ? Math.round((passed / todayL.length) * 100) : 0;
   const changes = lessons.filter((l) => (l.changed || l.removed) && l.date >= today).length;
 
-  let label = "Расписание", bigHtml = "—";
-  let card = `<div class="ls-top"><span class="ls-status">Свободно</span></div>
+  const upd = base && base.fetched ? new Date(base.fetched) : null;
+  let label = "Расписание обновлено", bigHtml = upd ? `${String(upd.getHours()).padStart(2, "0")}:${String(upd.getMinutes()).padStart(2, "0")}<small> ${dayLabel(ymd(upd), now).toLowerCase()}</small>` : "—";
+  let card = `<div class="ls-top"><span class="ls-status idle">Свободно</span></div>
     <div class="ls-subj">Уроков пока нет</div><div class="ls-empty">На ближайшие две недели в расписании пусто</div>`;
   if (st) {
     const l = st.lesson;
@@ -485,7 +486,7 @@ function renderHome(now) {
     else { ringNum = l.startText; ringCap = dayLabel(l.date, now).toLowerCase(); }
     card = `
       <div class="ls-top">
-        <span class="ls-status">${isNow ? "Сейчас" : l.isBreak ? "Дальше" : "Следующий"}</span>
+        <span class="ls-status${isNow ? " on" : " idle"}">${isNow ? "Сейчас" : l.isBreak ? "Дальше" : "Следующий"}</span>
         ${l.changed ? `<span class="ls-chg">замена</span>` : ""}
         <span class="ls-num">${l.isBreak ? "" : esc(l.period) + " урок"}</span>
       </div>
@@ -507,7 +508,7 @@ function renderHome(now) {
   el.innerHTML = hdr + `
     <div class="bal-wrap">
       <div class="bal-label">${label}</div>
-      <div class="bal"><div class="coin">${ic(st ? st.lesson.icon : "book")}</div><div class="big">${bigHtml}</div>
+      <div class="bal"><div class="coin">${ic(st ? st.lesson.icon : "ui_clock")}</div><div class="big">${bigHtml}</div>
         <button class="rbtn" id="refreshBtn" aria-label="Обновить">${ic("ui_refresh")}</button></div>
     </div>
     <div class="hold">
@@ -517,12 +518,12 @@ function renderHome(now) {
         <button class="act brown" data-go="changes">${ic("ui_swap")}Замены${changes ? ` <span class="n">${changes}</span>` : ""}</button>
       </div>
     </div>
-    <div class="tiles">
+    ${st ? `<div class="tiles">
       <div class="tile dark">
         <div class="tile-h"><span class="dotic">${ic("ui_calendar")}</span>Уроки<br>сегодня</div>
-        <div class="ring"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="42"/><circle class="pr" cx="50" cy="50" r="42"
-          stroke-dasharray="${2 * Math.PI * 42}" stroke-dashoffset="${2 * Math.PI * 42 * (1 - pct / 100)}"/></svg><b><span data-count="${pct}">${pct}</span><small>%</small></b></div>
-        <div class="cap">${todayL.length ? `Прошло: <b>${passed}/${todayL.length}</b> ${plural(todayL.length, "урока", "уроков", "уроков")}` : "Сегодня уроков нет"}</div>
+        ${todayL.length ? `<div class="ring"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="42"/><circle class="pr" cx="50" cy="50" r="42"
+          stroke-dasharray="${2 * Math.PI * 42}" stroke-dashoffset="${2 * Math.PI * 42 * (1 - pct / 100)}"/></svg><b><span data-count="${pct}">${pct}</span><small>%</small></b></div>` : `<div class="big2 quiet">Выходной</div>`}
+        ${todayL.length ? `<div class="cap">Прошло: <b>${passed}/${todayL.length}</b> ${plural(todayL.length, "урока", "уроков", "уроков")}</div>` : ""}
       </div>
       <div class="tile brown">
         <div class="tile-h">Дальше</div>
@@ -530,7 +531,7 @@ function renderHome(now) {
               : `<div class="big2">Это последний урок</div>`}
         <button class="go" data-go="week" aria-label="Открыть неделю">${ic("ui_arrow")}</button>
       </div>
-    </div>`;
+    </div>` : ""}`;
   $("#refreshBtn").onclick = () => refresh(true);
   renderHomework(el, now);
   renderBells(el, now);
@@ -563,6 +564,7 @@ function renderBells(el, now) {
     .sort((a, b) => (a.s < b.s ? -1 : 1));
   if (!per.length) return;
   const today = ymd(now);
+  const hasToday = lessonsNow().some((l) => l.date === today && !l.removed && !l.isBreak);
   const at = (hm) => atTime(today, hm);
   const rows = per.map((p, i) => {
     const next = per[i + 1];
@@ -577,6 +579,7 @@ function renderBells(el, now) {
   const tick = () => {
     const n = new Date();
     let target = null, label = t("bellsDone");
+    if (!hasToday) { $("#bellLabel").textContent = "Сегодня звонков нет"; $("#bellCount").hidden = true; return; }
     for (let i = 0; i < per.length; i++) {
       const s = at(per[i].s), e = at(per[i].e);
       if (n < s) { target = s; label = i === 0 ? t("toFirst") : t("toLesson"); break; }
@@ -588,7 +591,8 @@ function renderBells(el, now) {
       li.classList.toggle("cur", s <= n && n < e);
     });
     $("#bellLabel").textContent = label;
-    if (!target) { $("#bellCount").textContent = "🎉".replace("🎉", "—"); return; }
+    $("#bellCount").hidden = !target;
+    if (!target) return;
     const sec = Math.max(0, Math.round((target - n) / 1000));
     const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = sec % 60;
     $("#bellCount").textContent = h ? `${h}:${pad(m)}:${pad(x)}` : `${m}:${pad(x)}`;

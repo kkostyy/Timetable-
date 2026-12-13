@@ -174,7 +174,7 @@ const PHRASES = [
   ["Лампа", "Lamp", "Lamp"], ["Пепел", "Tuhk", "Ash"], ["Лёд", "Jää", "Ice"], ["Лава", "Laava", "Lava"],
   ["Аврора", "Virmalised", "Aurora"], ["Цветение", "Õitseng", "Bloom"], ["Лишайник", "Samblik", "Lichen"],
   ["Берег", "Rand", "Shore"], ["Бордо", "Bordoo", "Bordeaux"], ["Бархат", "Samet", "Velvet"],
-  ["Цвет 1", "Värv 1", "Colour 1"], ["Цвет 2", "Värv 2", "Colour 2"],
+  ["Цвет 1", "Värv 1", "Colour 1"], ["Расписание обновлено", "Tunniplaan uuendatud", "Timetable updated"], ["Выходной", "Vaba päev", "Day off"], ["Сегодня звонков нет", "Täna kellasid pole", "No bells today"], ["Цвет 2", "Värv 2", "Colour 2"],
 ];
 const ESC = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const RULES = { et: [], en: [] };
