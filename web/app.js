@@ -369,7 +369,7 @@ function bindStipPeriods(el) {
 function renderDiary(now) {
   const el = $("#view-diary");
   const d = tahvel;
-  const head = topbar() + `<h1 class="title">Дневник<br>Tahvel</h1>`;
+  const head = `<h1 class="title">Дневник<br>Tahvel</h1>`;
   if (!native) {
     el.innerHTML = head + `<section class="block"><div class="block-h">${ic("ui_school")}Только в приложении</div>
       <small class="note">Оценки, пропуски и задания из Tahvel приложение берёт прямо на телефоне после твоего входа. На сайте это невозможно — открой Tahvel напрямую.</small>
@@ -530,7 +530,7 @@ function setNote(key, text) {
   else delete n[key];
   store.set("notes", n);
 }
-function editNote(l) {
+function editNote(l, fromHome = false) {
   const key = noteKey(l);
   const cur = notes()[key];
   const dlg = document.createElement("div");
@@ -542,6 +542,7 @@ function editNote(l) {
       <label class="toggle"><input type="checkbox" id="noteTest" ${cur && cur.test ? "checked" : ""}> <span>Контрольная или тест</span></label>
       <div class="row"><button class="pill white" id="noteSave">Сохранить</button>${cur ? `<button class="pill brown" id="noteDel">Удалить</button>` : ""}
         <button class="pill dark" id="noteCancel">Отмена</button></div>
+      ${fromHome ? `<button class="pill brown" id="noteWeek">${ic("ui_calendar")}${t("Этот день в неделе")}</button>` : ""}
       ${l.hideKey ? `<button class="linkbtn" id="noteHide">Скрыть этот урок (каждую неделю)</button>` : ""}
       ${diaryButtonsHtml()}
     </div>`;
@@ -557,6 +558,7 @@ function editNote(l) {
     close(); render(); toast(isTest ? "Контрольная отмечена, отсчёт на главной" : "Заметка сохранена", 3500, "ok");
   };
   if (cur) $("#noteDel").onclick = () => { setNote(key, ""); close(); render(); };
+  if (fromHome) $("#noteWeek").onclick = () => { close(); selectedDate = l.date; weekOffset = Math.round((mondayOf(atTime(l.date, "12:00")) - mondayOf(new Date())) / 6048e5) > 0 ? 1 : 0; go("week"); };
   if (l.hideKey) $("#noteHide").onclick = () => {
     const h = (settings.hidden = settings.hidden || {});
     const list = (h[settings.classId] = h[settings.classId] || []);
@@ -564,7 +566,7 @@ function editNote(l) {
     saveSettings(); close(); render(); toast("Урок скрыт. Вернуть: Настройки → Показ");
   };
   bindDiaryButtons(dlg);
-  setTimeout(() => $("#noteText").focus(), 50);
+  if (!fromHome) setTimeout(() => $("#noteText").focus(), 50);
 }
 
 // ---------- eKool / Tahvel ----------
@@ -606,8 +608,8 @@ function item(l, now, extra = "") {
 }
 
 const gearBtn = () => `<button class="rbtn" data-go="settings" aria-label="Настройки">${ic("ui_gear")}</button>`;
-function topbar(right = gearBtn()) {
-  return `<div class="topbar"><button class="rbtn" data-go="home" aria-label="Назад">${ic("ui_back")}</button>${right}</div>`;
+function topbar(right = gearBtn(), back = "home") {
+  return `<div class="topbar"><button class="rbtn" data-go="${back}" aria-label="Назад">${ic("ui_back")}</button>${right}</div>`;
 }
 
 // ---------- профиль ----------
@@ -695,15 +697,12 @@ function renderHome(now) {
     <div class="bal-wrap">
       <div class="bal-label">${label}</div>
       <div class="bal"><div class="coin">${ic(st ? st.lesson.icon : "ui_clock")}</div><div class="big">${bigHtml}</div>
-        <button class="rbtn" id="refreshBtn" aria-label="Обновить">${ic("ui_refresh")}</button></div>
+</div>
     </div>
     <div class="hold">
-      <div class="lesson${cardBgUrl ? " photo" : ""}"${cardBgUrl ? ` style="background-image:url(${cardBgUrl})"` : ""}>${card}</div>
-      <div class="actions">
-        <button class="act white" data-go="week">${ic("ui_calendar")}Неделя</button>
-        <button class="act brown" data-go="changes">${ic("ui_swap")}Замены${changes ? ` <span class="n">${changes}</span>` : ""}</button>
-      </div>
+      <div class="lesson${cardBgUrl ? " photo" : ""}${st && !st.lesson.isBreak ? " tap" : ""}"${cardBgUrl ? ` style="background-image:url(${cardBgUrl})"` : ""}${st && !st.lesson.isBreak ? ` id="lessonCard" role="button" tabindex="0" aria-label="Подробнее об уроке"` : ""}>${card}</div>
     </div>
+    ${changes ? `<button class="chg-strip" data-go="changes"><i></i><span>${changes} ${plural(changes, "замена", "замены", "замен")} ${t("в расписании")}</span>${ic("ui_arrow")}</button>` : ""}
     ${st ? `<div class="tiles">
       <div class="tile dark">
         <div class="tile-h"><span class="dotic">${ic("ui_calendar")}</span>Уроки<br>сегодня</div>
@@ -715,10 +714,10 @@ function renderHome(now) {
         <div class="tile-h">Дальше</div>
         ${next ? `<div class="big2">${esc(next.subject)}</div><div class="meta">${next.startText}${next.room ? " · каб. " + esc(next.room) : ""}</div>`
               : `<div class="big2">Это последний урок</div>`}
-        <button class="go" data-go="week" aria-label="Открыть неделю">${ic("ui_arrow")}</button>
       </div>
     </div>` : ""}`;
-  $("#refreshBtn").onclick = () => refresh(true);
+  const lc = $("#lessonCard");
+  if (lc) { const open = () => editNote(st.lesson, true); lc.onclick = open; lc.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } }; }
   renderHomework(el, now);
   renderBells(el, now);
 }
@@ -783,9 +782,14 @@ function renderBells(el, now) {
     return `<li class="bell" data-s="${p.s}" data-e="${p.e}"><b>${esc(p.name)}</b><span>${hmText(p.s)}–${hmText(p.e)}</span>${brk > 0 ? `<small>${brk} ${t("min")}</small>` : ""}</li>`;
   }).join("");
   const box = document.createElement("section");
-  box.className = "block bells";
-  box.innerHTML = `<div class="bells-top"><div><div class="stat-label" id="bellLabel"></div><div class="bell-count" id="bellCount">—</div></div>
-    <span class="bell-ic">${ic("bell")}</span></div><ol class="bell-list">${rows}</ol>`;
+  box.className = "block bells" + (store.get("bellsOpen", false) ? " open" : "");
+  box.innerHTML = `<button class="bells-top" aria-expanded="${store.get("bellsOpen", false)}"><div><div class="stat-label" id="bellLabel"></div><div class="bell-count" id="bellCount">—</div></div>
+    <span class="bells-more">${t("звонки")} <i>⌄</i></span><span class="bell-ic">${ic("bell")}</span></button><ol class="bell-list">${rows}</ol>`;
+  box.querySelector(".bells-top").onclick = () => {
+    const open = !box.classList.contains("open");
+    box.classList.toggle("open", open); store.set("bellsOpen", open);
+    box.querySelector(".bells-top").setAttribute("aria-expanded", open);
+  };
   el.appendChild(box);
   const tick = () => {
     const n = new Date();
@@ -831,13 +835,11 @@ function renderWeek(now) {
   const marks = new Set(lessons.filter((l) => l.changed || l.removed).map((l) => l.date));
   const sel = atTime(selectedDate, "00:00");
   const day = lessons.filter((l) => l.date === selectedDate);
-  el.innerHTML = topbar() + `
-    <h1 class="title">Расписание <br>недели</h1>
-    <div class="pills">
-      <button class="pill ${weekOffset === 0 ? "white" : "brown"}" data-week="0">Эта неделя</button>
-      <button class="pill ${weekOffset === 1 ? "white" : "brown"}" data-week="1">Следующая</button>
-      <button class="sq accent" data-today aria-label="Сегодня">${ic("ui_calendar")}</button>
-      <button class="sq brown" data-go="friend" aria-label="${t("withFriend")}">${ic("group")}</button>
+  el.innerHTML = weekHead() + `
+    <div class="seg wk-seg">
+      <button class="${weekOffset === 0 ? "on" : ""}" data-week="0">Эта</button>
+      <button class="${weekOffset === 1 ? "on" : ""}" data-week="1">Следующая</button>
+      <button data-go="regular">Обычная</button>
     </div>
     <div class="week">${dates.map((ds) => {
       const d = atTime(ds, "00:00");
@@ -845,13 +847,75 @@ function renderWeek(now) {
       return `<div><div class="wd">${DAY_SHORT[d.getDay()]}</div><button class="dtile ${c}" data-d="${ds}" aria-label="${longDate(d)}">${d.getDate()}</button></div>`;
     }).join("")}</div>
     <div class="sechdr">${ic("ui_calendar")}<span>${longDate(sel)}</span>
-      ${day.some((l) => !l.removed) ? `<button class="rbtn" data-share="${selectedDate}" aria-label="Поделиться днём">${ic("ui_share")}</button>` : ""}
-      <button class="rbtn" data-ics aria-label="В календарь телефона">${ic("ui_download")}</button>
-      <button class="rbtn" data-go="profile" aria-label="Мои группы">${ic("ui_filter")}</button></div>
+      ${weekOffset !== 0 || selectedDate !== today ? `<button class="pill brown sm" data-today>${t("Сегодня")}</button>` : ""}</div>
     <ul class="items">${day.length ? withBreaks(day, now) : `<li class="empty">Уроков нет</li>`}</ul>`;
   el.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { selectedDate = b.dataset.d; render(); }));
   el.querySelectorAll("[data-week]").forEach((b) => (b.onclick = () => { weekOffset = Number(b.dataset.week); selectedDate = null; render(); }));
-  $("[data-today]", el).onclick = () => { weekOffset = 0; selectedDate = null; render(); };
+  const td = $("[data-today]", el);
+  if (td) td.onclick = () => { weekOffset = 0; selectedDate = null; render(); };
+}
+
+function weekHead() {
+  return `<div class="wk-head"><h1 class="title">${t("Неделя")}</h1>
+    <button class="rbtn" data-go="friend" aria-label="${t("withFriend")}">${ic("group")}</button>
+    <button class="rbtn" data-more aria-label="${t("Ещё")}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div>`;
+}
+/** Окошко снизу: закрывается тапом мимо, кнопкой «назад» и смахиванием вниз. */
+function openSheet(html, { label = "", onClose } = {}) {
+  closeSheet();
+  const wrap = document.createElement("div");
+  wrap.className = "sheet-wrap";
+  wrap.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(label)}"><i class="sheet-grip" aria-hidden="true"></i>${html}</div>`;
+  document.body.appendChild(wrap);
+  translateDom(wrap);
+  requestAnimationFrame(() => wrap.classList.add("on"));
+  const sheet = wrap.firstElementChild;
+  let y0 = null;
+  sheet.addEventListener("touchstart", (e) => { y0 = sheet.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+  sheet.addEventListener("touchmove", (e) => { if (y0 == null) return; const d = Math.max(0, e.touches[0].clientY - y0); sheet.style.transform = `translateY(${d}px)`; }, { passive: true });
+  sheet.addEventListener("touchend", (e) => { if (y0 == null) return; const d = e.changedTouches[0].clientY - y0; y0 = null; sheet.style.transform = ""; if (d > 90) closeSheet(); });
+  wrap.onclick = (e) => { if (e.target === wrap) closeSheet(); };
+  wrap._onClose = onClose;
+  return sheet;
+}
+function closeSheet() {
+  const w = document.querySelector(".sheet-wrap");
+  if (!w) return false;
+  if (w._onClose) w._onClose();
+  w.remove();
+  return true;
+}
+function openWeekMenu() {
+  const now = new Date();
+  const ds = view === "week" ? selectedDate : null;
+  const hasDay = ds && lessonsNow().some((l) => l.date === ds && !l.removed);
+  const sheet = openSheet(`<div class="menu-list">
+    ${hasDay ? `<button data-m="share">${ic("ui_share")}<span>${t("Поделиться днём")}<small>${longDate(atTime(ds, "00:00"))}</small></span></button>` : ""}
+    <button data-m="ics">${ic("ui_download")}<span>${t("В календарь телефона")}<small>${t("Файл .ics на две недели")}</small></span></button>
+    <button data-m="groups">${ic("ui_filter")}<span>${t("Мои группы")}<small>${t("Чужие уроки спрячутся")}</small></span></button>
+  </div>`, { label: t("Ещё") });
+  sheet.onclick = (e) => {
+    const b = e.target.closest("[data-m]");
+    if (!b) return;
+    closeSheet();
+    if (b.dataset.m === "share") shareDay(ds);
+    else if (b.dataset.m === "ics") exportCalendar();
+    else openGroups();
+  };
+  void now;
+}
+function openGroups() {
+  const box = $("#groupFields");
+  const home = box.parentElement, next = box.nextSibling;
+  fillGroups();
+  const sheet = openSheet(`<div class="sheet-h"><b>${t("Мои группы")}</b><button class="pill white sm" data-close>${t("Готово")}</button></div>
+    <small class="note">${t("Уроки чужих групп спрячутся из расписания")}</small><div class="sheet-body"></div>`, {
+    label: t("Мои группы"),
+    onClose: () => { home.insertBefore(box, next); render(); },
+  });
+  if (!box.children.length) box.innerHTML = `<p class="note">${t("В этом классе нет деления на группы")}</p>`;
+  sheet.querySelector(".sheet-body").appendChild(box);
+  sheet.querySelector("[data-close]").onclick = closeSheet;
 }
 
 // ---------- ЗАМЕНЫ ----------
@@ -879,7 +943,7 @@ function renderChanges(now) {
       list += item(l, null, cls ? `<b class="cls">${esc(cls)}</b>` : "");
     }
   }
-  el.innerHTML = topbar() + `
+  el.innerHTML = `
     <h1 class="title">Замены<small>${rows.length ? `${rows.length} ${plural(rows.length, "изменение", "изменения", "изменений")} впереди` : "Обновляются автоматически"}</small></h1>
     <div class="pills">
       <button class="pill ${changesScope === "mine" ? "white" : "brown"}" data-scope="mine">Мой класс</button>
@@ -923,8 +987,12 @@ function renderRegular(now) {
   const ds = ymd(addDays(mon, regularDow));
   const day = lessons.filter((l) => l.date === ds);
   const n = day.filter((l) => !l.isBreak).length;
-  el.innerHTML = topbar() + `
-    <h1 class="title">Обычное <br>расписание</h1>
+  el.innerHTML = weekHead() + `
+    <div class="seg wk-seg">
+      <button data-week-go="0">Эта</button>
+      <button data-week-go="1">Следующая</button>
+      <button class="on">Обычная</button>
+    </div>
     <div class="chips">${days.map((i) => {
       const d = addDays(mon, i);
       return `<button class="chip ${i === regularDow ? "sel" : ""}" data-dow="${i}">${DAY_SHORT[d.getDay()]}</button>`;
@@ -943,6 +1011,7 @@ function renderRegular(now) {
     <ul class="items">${day.length ? day.map((l) => item(l, null)).join("") : `<li class="empty">Уроков нет</li>`}</ul>
     ${base.ttName ? `<p class="foot">Расписание: ${esc(base.ttName)}</p>` : ""}`;
   el.querySelectorAll("[data-dow]").forEach((b) => (b.onclick = () => { regularDow = Number(b.dataset.dow); render(); }));
+  el.querySelectorAll("[data-week-go]").forEach((b) => (b.onclick = () => { weekOffset = Number(b.dataset.weekGo); selectedDate = null; go("week"); }));
 }
 
 // ---------- ссылка и QR для друга ----------
@@ -1039,7 +1108,7 @@ function renderFriend(now) {
       <div class="fhead"><span></span><b>${t("me")}</b><b>${esc(fname)}</b></div>
       <ul class="frows">${rows || `<li class="empty">${t("noLessons")}</li>`}</ul>`;
   } else if (fid) body = `<p class="empty">${t("loading")}</p>`;
-  el.innerHTML = topbar() + `
+  el.innerHTML = topbar("<span></span>", "week") + `
     <h1 class="title">${t("withFriend")}</h1>
     <div class="fqr"><button class="act accent" id="myQr">${ic("ui_qr")}Мой QR-код</button>
       <div class="link-row"><input id="friendLink" type="url" inputmode="url" placeholder="Ссылка друга" autocomplete="off"><button class="sq brown" id="friendLinkGo" aria-label="Открыть ссылку">${ic("ui_arrow")}</button></div></div>
@@ -1061,8 +1130,10 @@ function go(v) {
   if (!settings.classId && ["week", "changes", "regular"].includes(v)) v = "profile";
   if (v === "dgrades" && view === "diary") dFilter = "";
   view = v;
-  store.set("view", v === "settings" || v === "profile" ? "home" : ["dtasks", "dgrades", "dabs", "dstip", "dsubj"].includes(v) ? "diary" : v);
+  store.set("view", ["settings", "profile", "widget"].includes(v) ? "home" : ["dtasks", "dgrades", "dabs", "dstip", "dsubj"].includes(v) ? "diary" : v);
+  closeSheet();
   if (v === "settings" || v === "profile") openSettings();
+  if (v === "widget") fillWidget();
   if (v === "changes" && changesScope === "school") loadSchoolChanges(false);
   render();
   window.scrollTo({ top: 0 });
@@ -1073,6 +1144,7 @@ document.addEventListener("click", (e) => {
   const sh = e.target.closest("[data-share]");
   if (sh) { shareDay(sh.dataset.share); return; }
   if (e.target.closest("[data-ics]")) { exportCalendar(); return; }
+  if (e.target.closest("[data-more]")) { openWeekMenu(); return; }
   const it = e.target.closest(".item[data-note]");
   if (it && !it.classList.contains("removed")) {
     const l = lessonsNow().find((x) => noteKey(x) === it.dataset.note && !x.removed);
@@ -1080,11 +1152,23 @@ document.addEventListener("click", (e) => {
   }
 });
 
+const PARENT = { widget: "settings", settings: "home", profile: "home", friend: "week", regular: "week", week: "home", changes: "home", diary: "home",
+  dtasks: "diary", dgrades: "diary", dabs: "diary", dstip: "diary" };
+window.__back = () => {
+  if (closeSheet()) return 1;
+  const nd = document.querySelector(".note-dlg");
+  if (nd) { nd.remove(); return 1; }
+  const p = view === "dsubj" ? dSubjBack : PARENT[view];
+  if (!p) return 0;
+  go(p);
+  return 1;
+};
+
 function render() {
   const now = new Date();
   const vv = ["dtasks", "dgrades", "dabs", "dstip", "dsubj"].includes(view) ? "dlist" : view;
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.dataset.view !== vv));
-  const tabOf = vv === "dlist" ? "diary" : view;
+  const tabOf = vv === "dlist" ? "diary" : vv === "regular" || vv === "friend" ? "week" : view;
   document.querySelectorAll("#tabbar [data-go]").forEach((b) => b.classList.toggle("on", b.dataset.go === tabOf));
   // кнопка «Оценки» — в приложении, когда школа ведёт дневник в Tahvel (или он уже загружен)
   $("#diaryTab").hidden = !(native && native.getTahvel && (usesTahvel() || tahvel));
@@ -1547,6 +1631,31 @@ $("#bgRemove").onclick = async () => {
   await pushWidgetBackground();
   saveSettings(); fillWidget();
 };
+
+// ---------- потянуть вниз на главной — обновить ----------
+(() => {
+  let y0 = null, ind = null;
+  document.addEventListener("touchstart", (e) => {
+    y0 = view === "home" && window.scrollY <= 0 && !document.querySelector(".sheet-wrap,.note-dlg") ? e.touches[0].clientY : null;
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (y0 == null) return;
+    const d = e.touches[0].clientY - y0;
+    if (d <= 0) return;
+    if (!ind) { ind = document.createElement("div"); ind.className = "ptr"; ind.innerHTML = ic("ui_refresh"); document.body.appendChild(ind); }
+    const k = Math.min(1, d / 90);
+    ind.style.opacity = k; ind.style.transform = `translate(-50%, ${Math.min(d, 110) * 0.6}px) rotate(${k * 270}deg)`;
+    ind.classList.toggle("ready", k >= 1);
+  }, { passive: true });
+  document.addEventListener("touchend", () => {
+    if (!ind) { y0 = null; return; }
+    const ready = ind.classList.contains("ready");
+    const el = ind; ind = null; y0 = null;
+    if (!ready) { el.remove(); return; }
+    el.classList.add("spin");
+    refresh(true).finally(() => { el.remove(); toast(t("Расписание обновлено"), 1600, "ok"); });
+  });
+})();
 
 // ---------- обновление ----------
 let busy = false;

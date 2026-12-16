@@ -878,3 +878,48 @@ button:active, .pill:active, .act:active, .chip:active, .dtile:active, .rbtn:act
 .wg-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s; }
 .wg-sw.on { background: var(--accent); }
 .wg-sw.on::after { transform: translateX(16px); }
+
+/* навигация: полоска замен, карточка урока, свёрнутые звонки */
+.lesson.tap { cursor: pointer; }
+.lesson.tap:active { transform: scale(.985); }
+.chg-strip { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 12px; padding: 14px 16px; border-radius: var(--r-md); border: 1px solid rgba(255,139,133,.3); background: rgba(255,139,133,.1); color: var(--text); font: 600 15px/1.2 inherit; text-align: left; cursor: pointer; }
+.chg-strip i { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); flex: none; }
+.chg-strip span { flex: 1; }
+.chg-strip svg { width: 18px; height: 18px; color: var(--danger); }
+.bells .bells-top { width: 100%; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 12px; }
+.bells .bells-top > div:first-child { flex: 1; }
+.bells-more { font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.bells-more i { display: inline-block; font-style: normal; transition: transform .25s; }
+.bells.open .bells-more i { transform: rotate(180deg); }
+.bells:not(.open) .bell-list { display: none; }
+/* неделя: шапка и переключатель */
+.wk-head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.wk-head .title { flex: 1; margin: 0; }
+.wk-seg { margin-bottom: 14px; }
+.pill.sm { padding: 7px 12px; font-size: 13px; margin-left: auto; }
+/* окошко снизу */
+.sheet-wrap { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,0); transition: background .25s; display: flex; align-items: flex-end; justify-content: center; }
+.sheet-wrap.on { background: rgba(0,0,0,.55); }
+.sheet { width: min(560px, 100%); max-height: 86vh; overflow: auto; box-sizing: border-box; padding: 10px 18px calc(24px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; background: #1f1f23; border-top: 1px solid rgba(255,255,255,.1); color: var(--text); transform: translateY(100%); transition: transform .3s var(--ease, ease); }
+:root[data-light="1"] .sheet { background: #fff; }
+.sheet-wrap.on .sheet { transform: translateY(0); }
+.sheet-grip { display: block; width: 40px; height: 5px; border-radius: 3px; background: rgba(127,127,127,.35); margin: 0 auto 14px; }
+.sheet-h { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.sheet-h b { flex: 1; font-size: 20px; }
+.sheet-h .pill.sm { margin-left: 0; }
+.sheet-body { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.menu-list { display: flex; flex-direction: column; gap: 6px; }
+.menu-list button { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 16px; border: 0; background: var(--card2); color: var(--text); font: 600 15px/1.25 inherit; text-align: left; cursor: pointer; }
+.menu-list button svg { width: 22px; height: 22px; color: var(--accent); flex: none; }
+.menu-list small { display: block; font-size: 12px; font-weight: 500; color: var(--muted); margin-top: 2px; }
+.note-box #noteWeek { display: inline-flex; align-items: center; gap: 8px; }
+.note-box #noteWeek svg { width: 18px; height: 18px; }
+/* потянуть, чтобы обновить */
+.ptr { position: fixed; top: 10px; left: 50%; z-index: 70; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--card2); color: var(--muted); backdrop-filter: blur(10px); pointer-events: none; }
+.ptr.ready { color: var(--accent); }
+.ptr svg { width: 20px; height: 20px; }
+.ptr.spin svg { animation: ptrspin .8s linear infinite; }
+@keyframes ptrspin { to { transform: rotate(360deg); } }
+.wg-row { margin-bottom: 0; }
+.wg-row-ic { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; background: var(--card2); color: var(--accent); flex: none; }
+.wg-row-ic svg { width: 24px; height: 24px; }

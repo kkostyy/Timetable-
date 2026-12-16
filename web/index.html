@@ -64,6 +64,22 @@
       </div>
     </section>
 
+    <section class="view" id="view-widget" data-view="widget" hidden>
+      <div class="topbar">
+        <button class="rbtn" data-go="settings" aria-label="Назад"><svg data-i="ui_back"></svg></button>
+        <span></span>
+      </div>
+      <h1 class="title">Виджет</h1>
+      <div class="block wgb" id="wgBlock">
+        <div class="seg" id="wgSize"><button data-v="large" class="on">4×4</button><button data-v="medium">4×2</button><button data-v="small">2×2</button></div>
+        <div class="wg-stage" id="wgPrev"></div>
+        <small class="note">Тапни слот на превью, потом блок ниже — он встанет туда. Размер на экране меняешь, растягивая виджет.</small>
+        <div class="wg-opt-h">Стиль</div><div class="wg-opts" data-wk="style"></div>
+        <div class="wg-opt-h wg-bh"><span>Блоки</span><button type="button" class="wg-swap" id="wgSwap">⇄ Поменять верх местами</button></div>
+        <div class="wg-blocks" id="wgBlocks"></div>
+      </div>
+    </section>
+
     <section class="view" id="view-settings" data-view="settings" hidden>
       <div class="topbar">
         <button class="rbtn" data-go="home" aria-label="Назад"><svg data-i="ui_back"></svg></button>
@@ -95,15 +111,9 @@
         <small id="bgNote" class="note"></small>
       </div>
 
-      <div class="block wgb" id="wgBlock">
-        <div class="block-h"><svg data-i="ui_list"></svg>Виджет</div>
-        <div class="seg" id="wgSize"><button data-v="large" class="on">4×4</button><button data-v="medium">4×2</button><button data-v="small">2×2</button></div>
-        <div class="wg-stage" id="wgPrev"></div>
-        <small class="note">Тапни слот на превью, потом блок ниже — он встанет туда. Размер на экране меняешь, растягивая виджет.</small>
-        <div class="wg-opt-h">Стиль</div><div class="wg-opts" data-wk="style"></div>
-        <div class="wg-opt-h wg-bh"><span>Блоки</span><button type="button" class="wg-swap" id="wgSwap">⇄ Поменять верх местами</button></div>
-        <div class="wg-blocks" id="wgBlocks"></div>
-      </div>
+      <button class="block prof-row wg-row" data-go="widget" aria-label="Открыть конструктор виджета">
+        <span class="wg-row-ic"><svg data-i="ui_list"></svg></span><span class="prof-row-t"><b>Виджет</b><small>Стиль, блоки, звонки</small></span><svg data-i="ui_arrow"></svg>
+      </button>
 
       <div class="block">
         <div class="block-h"><svg data-i="ui_filter"></svg>Показ</div>
@@ -135,7 +145,6 @@
     <button data-go="home" aria-label="Главная"><svg data-i="ui_home"></svg></button>
     <button data-go="week" aria-label="Неделя"><svg data-i="ui_calendar"></svg></button>
     <button data-go="changes" aria-label="Замены"><svg data-i="ui_swap"></svg><i class="badge-dot" id="changesDot" hidden></i></button>
-    <button data-go="regular" aria-label="Обычное расписание"><svg data-i="ui_list"></svg></button>
     <button data-go="diary" aria-label="Оценки" id="diaryTab" hidden><svg data-i="ui_star"></svg></button>
   </nav>
 
