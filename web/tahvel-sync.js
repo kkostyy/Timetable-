@@ -56,7 +56,7 @@
     const s = String(c || "").toUpperCase();
     if (!s) return "";
     if (/_H$|HILINE/.test(s)) return "late";
-    if (/_V$|VABAND|PÕHJUSEGA/.test(s)) return "excused";
+    if (/_V$|_PR$|VABAND|PÕHJUSEGA/.test(s)) return "excused";
     if (/_P$|PÕHJUSETA/.test(s)) return "unexcused";
     return /PUUD/.test(s) ? "absent" : "";
   };
@@ -70,6 +70,7 @@
     tasks: (r) => [r.date, r.subject, r.text].join("|"),
   };
   let kept = {};
+  let inJournal = false;
   const add = (list, rec) => {
     let k = list + keyOf[list](rec);
     // пропуск: в одном ответе есть номер урока, в другом нет — это одна запись; разные номера — разные уроки
@@ -104,10 +105,10 @@
     }
     const a = o.absence || o.absenceCode || (typeof o.code === "string" && /PUUDUMINE/.test(o.code) ? o.code : null);
     const k = absKind(a && (a.code || a));
-    if (k) add("absences", { date: dateOf(o), subject: subj, kind: k, lessons: Number(o.lessons) || 1, nr: o.startLessonNr || o.lessonNr || null });
+    if (k) add("absences", { date: dateOf(o), subject: subj, kind: k, lessons: Number(o.lessons) || 1, nr: o.lessonNrStart || o.startLessonNr || o.lessonNr || null });
     // урок в журнале (запись типа «tund», SISSEKANNE_T) — для процента пропусков
     const et = o.entryType && (o.entryType.code || o.entryType);
-    if (typeof et === "string" && /_T$/.test(et) && dateOf(o)) add("lessons", { date: dateOf(o), subject: subj, n: Number(o.lessons) || 1, nr: o.startLessonNr || null });
+    if (inJournal && typeof et === "string" && /_T$/.test(et) && dateOf(o)) add("lessons", { date: dateOf(o), subject: subj, n: Number(o.lessons) || 1, nr: o.startLessonNr || null });
     const task = o.taskContent || o.homework || o.homeworkContent || (o.entryType && /TOOLIIK_K|ylesan/i.test(JSON.stringify(o.entryType)) ? o.content : null);
     if (task && typeof task === "string") add("tasks", { date: String(o.homeworkDuedate || o.dueDate || o.deadline || o.taskDate || dateOf(o)).slice(0, 10), subject: subj, text: task.slice(0, 600) });
     for (const key of Object.keys(o)) {
@@ -195,15 +196,23 @@
       student = u.student;
     }
     const sid = encodeURIComponent(student);
+    // номер текущего учебного года: без него список журналов отвечает 412
+    let year = null;
+    const sy = await get("school/studyYear/current-or-next-dto");
+    if (sy && sy.id) year = sy.id;
+    if (!year) { const tk = await get("journals/studentJournalTasks?studentId=" + sid); if (tk && tk.studyYearId) year = tk.studyYearId; }
+    const yq = year ? "&studyYearId=" + encodeURIComponent(year) : "";
     const tries = {
       lastResults: "journals/studentJournalLastResults?studentId=" + sid,
-      absences: "journals/studentJournalAbsences?studentId=" + sid,
+      lastNegative: "journals/studentJournalLastNegativeResults?studentId=" + sid,
+      absences: "journals/studentJournalAbsences?studentId=" + sid + yq,
       tasks: "journals/studentJournalTasks?studentId=" + sid,
-      studyResults: "journals/studentJournals?studentId=" + sid,
+      studyResults: "journals/studentJournals?studentId=" + sid + yq,
       vocationalResults: "students/" + sid + "/vocationalResults",
     };
     const got = {};
     await Promise.all(Object.entries(tries).map(async ([k, p]) => { got[k] = await getAll(p); }));
+    if (yq && got.absences && got.absences.__status) got.absences = await getAll("journals/studentJournalAbsences?studentId=" + sid);
     // журналы по предметам: каждый целиком (все оценки, пропуски и уроки за год)
     const idSet = new Set();
     journalIds(got.studyResults, idSet, 0, true);
@@ -239,8 +248,10 @@
     const schema = {};
     for (const [k, v] of Object.entries(got)) {
       schema[(tries[k] || k).replace(/\d{3,}/g, "{id}")] = v && (v.__status || v.__error) ? v.__status || "error" : shape(v, 0);
+      inJournal = /^journal\d/.test(k); // число уроков — только из журналов предметов
       if (v && !v.__status && !v.__error) walk(v, "", 0);
     }
+    inJournal = false;
     for (const [u, v] of Object.entries(captured)) {
       schema["seen " + u.replace(/\d{3,}/g, "{id}").replace(/=[^&]*/g, "=")] = shape(v, 0);
       walk(v, "", 0);
@@ -254,7 +265,7 @@
       tasks: out.tasks.sort(byDate).slice(0, 400),
       lessons: out.lessons.filter((x) => x.date >= yStart && x.date <= today).length
         ? out.lessons.filter((x) => x.date >= yStart && x.date <= today).reduce((a, x) => a + x.n, 0) : 0,
-      schema, journals: { ids: ids.length, path: journalPath, got: ji },
+      schema, journals: { year: !!year, ids: ids.length, path: journalPath, got: ji },
     });
   }
 

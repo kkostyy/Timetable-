@@ -749,3 +749,9 @@ button:active, .pill:active, .act:active, .chip:active, .dtile:active, .rbtn:act
 .subj-row .sb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .subj-row > div:nth-child(2) { min-width: 0; }
 .gchip.gmid { background: var(--brown); color: var(--on-brown); }
+
+/* длинные описания и ссылки из Tahvel не должны раздвигать экран */
+.item > div:nth-child(2) { min-width: 0; }
+.item .sb, .item .hw { overflow-wrap: anywhere; word-break: break-word; }
+#view-dlist .item .sb, #view-diary .item .sb { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#view-dlist, #view-diary { overflow-x: hidden; }

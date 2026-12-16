@@ -288,7 +288,9 @@ const yearStartOf = (now) => (now.getMonth() >= 7 ? now.getFullYear() : now.getF
 const numGrades = (list) => list.map((g) => Number(String(g.grade).replace(",", "."))).filter((x) => x >= 1 && x <= 5);
 // Сколько уроков прошло с 1 сентября: из журналов Tahvel, а если их нет — примерно по обычному расписанию
 function lessonsSoFar(d, now) {
-  if (d && d.lessons > 0) return { n: d.lessons, exact: true };
+  // число уроков из Tahvel берём, только если оно пришло из журналов предметов и правдоподобно
+  const skipped = d ? d.absences.reduce((a, x) => a + (x.kind === "late" ? 0 : Number(x.lessons) || 1), 0) : 0;
+  if (d && d.lessons > 0 && d.journals && d.journals.got > 0 && d.lessons >= skipped) return { n: d.lessons, exact: true };
   if (!base || !settings.classId) return { n: 0, exact: false };
   const from = (d && d.yearStart) || yearStartOf(now), to = ymd(now);
   let n = 0;
@@ -369,8 +371,9 @@ function renderDiary(now) {
 const taskRow = (x) => `<li class="item"><div class="t52">${ic(iconForSubj(x.subject))}</div>
   <div><div class="nm"><span>${esc(subjTr(x.subject) || "Задание")}</span></div><div class="hw tv">${esc(x.text)}</div></div>
   <div class="amt">${esc(shortDate(x.date))}</div></li>`;
+const noUrl = (t) => String(t || "").replace(/\s*[-–—]?\s*https?:\/\/\S+/g, "").trim();
 const gradeRow = (g) => `<li class="item" data-subj="${esc(g.subject || "")}"><div class="t52 grade g${gradeClass(g.grade)}">${esc(g.grade)}</div>
-  <div><div class="nm"><span>${esc(subjTr(g.subject) || "Без предмета")}</span></div><div class="sb">${esc([g.type, g.text].filter(Boolean).join(" · "))}</div></div>
+  <div><div class="nm"><span>${esc(subjTr(g.subject) || "Без предмета")}</span></div><div class="sb">${esc([g.type, noUrl(g.text)].filter(Boolean).join(" · "))}</div></div>
   <div class="amt">${esc(shortDate(g.date))}</div></li>`;
 const absRow = (a) => `<li class="item"><div class="t52 abs ${a.kind}">${a.kind === "late" ? "H" : "P"}</div>
   <div><div class="nm"><span>${esc(subjTr(a.subject) || "—")}</span></div><div class="sb">${ABS[a.kind] || ""}</div></div>
@@ -420,7 +423,7 @@ function renderDList(now) {
       ${g.length ? `<section class="block"><div class="block-h">${ic("ui_star")}По порядку</div><div class="gseq">${chron.map((y) => `<span class="gchip g${gradeClass(y.grade)}" title="${esc(shortDate(y.date))}">${esc(y.grade)}</span>`).join("")}</div>
         <div class="gdist">${dist.map(([v, n]) => `<div><span>${v}</span><i class="sbar ${v >= 4 ? "ok" : v === 3 ? "mid" : "bad"}"><i style="width:${((n / mx) * 100).toFixed(1)}%"></i></i><b>${n}</b></div>`).join("")}</div></section>` : ""}
       <section class="block"><div class="block-h">${ic("ui_list")}Оценки</div>${g.length ? `<ul class="items">${g.map((y) => `<li class="item"><div class="t52 grade g${gradeClass(y.grade)}">${esc(y.grade)}</div>
-        <div><div class="nm"><span>${esc(y.type || y.text || "Оценка")}</span></div>${y.type && y.text ? `<div class="sb">${esc(y.text)}</div>` : ""}</div>
+        <div><div class="nm"><span>${esc(y.type || noUrl(y.text) || "Оценка")}</span></div>${y.type && y.text ? `<div class="sb">${esc(noUrl(y.text))}</div>` : ""}</div>
         <div class="amt">${esc(shortDate(y.date))}</div></li>`).join("")}</ul>` : `<small class="note">Оценок нет.</small>`}</section>
       <section class="block"><div class="block-h">${ic("ui_clock")}Пропуски и опоздания<span class="dall">${skip} без причины · ${late} опозд.</span></div>${ab.length ? `<ul class="items">${ab.map(absRow).join("")}</ul>` : `<small class="note">Пропусков нет.</small>`}</section>`;
   } else if (kind === "dstip") {
