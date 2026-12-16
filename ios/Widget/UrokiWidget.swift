@@ -42,6 +42,7 @@ struct Entry: TimelineEntry {
     let cfg: WCfg
     let nextDay: [Lesson]
     let nextDayLabel: String
+    var bells: [[String]] = []
 }
 
 struct Provider: TimelineProvider {
@@ -80,6 +81,17 @@ struct Provider: TimelineProvider {
         guard let base = await EduPage.base(s) else { return msg("Нет связи с EduPage") }
         guard let cur = await EduPage.current(s, force: false) else { return msg("Загружаю расписание…") }
         let lessons = EduPage.lessons(base: base, s: s, items: cur.items)
+        let perDict = base["periods"] as? [String: Any] ?? [:]
+        let bellList: [[String]] = perDict.compactMap { (k, v) -> [String]? in
+            guard let o = v as? [String: Any], let a = o["start"] as? String, let b = o["end"] as? String, !a.isEmpty, !b.isEmpty else { return nil }
+            let n = o["name"] as? String ?? k
+            return [n.isEmpty ? k : n, a, b]
+        }.sorted { $0[1].count == $1[1].count ? $0[1] < $1[1] : $0[1].count < $1[1].count }
+        let sent: [[String]] = (s.raw["widgetBells"] as? [[String: Any]] ?? []).compactMap { o in
+            guard let a = o["s"] as? String, let b = o["e"] as? String, !a.isEmpty, !b.isEmpty else { return nil }
+            return [o["name"] as? String ?? "", a, b]
+        }
+        let bells = Array((bellList.isEmpty ? sent : bellList).prefix(10))
         var points = Set([now])
         for l in lessons where !l.removed && l.end > now && l.start < now.addingTimeInterval(8 * 3600) {
             if l.start > now { points.insert(l.start) }
@@ -100,7 +112,7 @@ struct Provider: TimelineProvider {
                     ndLabel = EduPage.dayLabel(d, now: t)
                 }
             }
-            return Entry(date: t, state: st, message: st == nil ? "Уроков пока нет" : nil, theme: s.theme, bg: bg, cfg: cfg, nextDay: nd, nextDayLabel: ndLabel)
+            return Entry(date: t, state: st, message: st == nil ? "Уроков пока нет" : nil, theme: s.theme, bg: bg, cfg: cfg, nextDay: nd, nextDayLabel: ndLabel, bells: bells)
         }
     }
 }
@@ -437,9 +449,27 @@ struct WidgetBody: View {
         }
     }
 
+    struct BellRow { let name: String; let s: String; let e: String }
+
+    func hm(_ t: String) -> Int {
+        let p = t.split(separator: ":").map { Int($0) ?? 0 }
+        return (p.first ?? 0) * 60 + (p.count > 1 ? p[1] : 0)
+    }
+
+    func bellRows(_ st: LessonState) -> [BellRow] {
+        let src: [BellRow] = e.bells.isEmpty
+            ? st.day.filter { !$0.isBreak }.map { BellRow(name: $0.period, s: $0.startText, e: $0.endText) }
+            : e.bells.map { BellRow(name: $0[0], s: $0[1], e: $0[2]) }
+        return Array(src.prefix(10))
+    }
+
     @ViewBuilder func bells(_ st: LessonState, _ s: CGSize, cols: Int) -> some View {
-        let day = st.day.filter { !$0.isBreak }
-        let cur = day.firstIndex(where: { $0.end > now }) ?? day.count
+        let day = bellRows(st)
+        let cal = Calendar.current
+        let nowMin = cal.component(.hour, from: now) * 60 + cal.component(.minute, from: now)
+        let today = EduPage.ymdFmt.string(from: now)
+        let hasToday = st.day.contains { !$0.isBreak && $0.date == today }
+        let cur = hasToday ? (day.firstIndex(where: { hm($0.e) > nowMin }) ?? day.count) : -1
         let rows = max(1, Int((Double(day.count) / Double(cols)).rounded(.up)))
         let gap: CGFloat = rows > 5 ? 4 : 6
         let ch = (s.height - gap * CGFloat(rows - 1)) / CGFloat(rows)
@@ -461,18 +491,16 @@ struct WidgetBody: View {
         }
     }
 
-    func bell(_ day: [Lesson], _ i: Int, cur: Int, fs: CGFloat, showGap: Bool) -> some View {
+    func bell(_ day: [BellRow], _ i: Int, cur: Int, fs: CGFloat, showGap: Bool) -> some View {
         let x = day[i]
         let hi = i == cur
-        let past = i < cur
+        let past = cur >= 0 && i < cur
         let color = hi ? p.hiText : past ? p.text.opacity(0.38) : p.text
-        let gapMin: Int = {
-            guard i + 1 < day.count, day[i + 1].date == x.date else { return 0 }
-            return Int(day[i + 1].start.timeIntervalSince(x.end) / 60)
-        }()
+        let gapMin: Int = i + 1 < day.count ? hm(day[i + 1].s) - hm(x.e) : 0
+        let tx: (String) -> String = { $0.hasPrefix("0") ? String($0.dropFirst()) : $0 }
         return HStack(spacing: 6) {
-            Text(x.period.isEmpty ? "\(i + 1)" : x.period).font(f(fs, .bold)).foregroundColor(color.opacity(0.65)).frame(minWidth: fs * 1.3, alignment: .leading)
-            Text("\(x.startText)–\(x.endText)").font(.system(size: fs, design: .monospaced)).foregroundColor(color).lineLimit(1).minimumScaleFactor(0.7)
+            Text(x.name.isEmpty ? "\(i + 1)" : x.name).font(f(fs, .bold)).foregroundColor(color.opacity(0.65)).frame(minWidth: fs * 1.3, alignment: .leading)
+            Text("\(tx(x.s))–\(tx(x.e))").font(.system(size: fs, design: .monospaced)).foregroundColor(color).lineLimit(1).minimumScaleFactor(0.7)
             Spacer(minLength: 0)
             if showGap && gapMin > 0 { Text("\(gapMin) мин").font(f(fs * 0.7, .bold)).foregroundColor(color.opacity(0.55)).lineLimit(1) }
         }

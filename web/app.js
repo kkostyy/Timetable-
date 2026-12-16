@@ -1151,7 +1151,7 @@ function toast(text, ms = 3500, kind = "info") {
 function saveSettings() {
   store.set("settings", settings);
   if (native && base) {
-    native.saveSettings({ ...settings, className: (cls() || {}).name || "", resolvedTheme: theme, widgetPhoto: !!store.get("bg", null), widgetStats: widgetStats() });
+    native.saveSettings({ ...settings, className: (cls() || {}).name || "", resolvedTheme: theme, widgetPhoto: !!store.get("bg", null), widgetStats: widgetStats(), widgetBells: widgetCtx(new Date()).bells || [] });
   }
 }
 
@@ -1172,37 +1172,81 @@ function widgetCtx(now) {
   return {
     st, now, nextDay: nd ? later.filter((l) => l.date === nd) : [], nextDayLabel: nd ? dayLabel(nd, now) : "",
     dayLabel: (l) => dayLabel(l.date, now), stats: widgetStats() || { avg: "—", miss: "—", missSub: "" },
+    bells: Object.values(base?.periods || {}).filter((p) => p.start && p.end).sort((a, b) => (a.start.padStart(5, "0") < b.start.padStart(5, "0") ? -1 : 1))
+      .slice(0, 10).map((p) => ({ name: p.name, s: p.start, e: p.end })),
   };
 }
 let wgSize = "large";
+let wgSlot = "tl";
+const WG_SLOT_NAME = { tl: "верх · слева", tr: "верх · справа", table: "таблица" };
+const WG_BLOCKS = [
+  ...W_TOPS.filter(([v]) => v !== "none").map(([v, n]) => [v, n, "top"]),
+  ...W_TABLES.filter(([v]) => v !== "none").map(([v, n]) => [v, n, "table"]),
+];
 function fillWidget() {
   const el = $("#wgBlock");
   if (!el) return;
   const cfg = widgetCfg(settings);
   const c = widgetCtx(new Date());
   const photo = cardBgUrl || null;
+  if (wgSize === "medium" && wgSlot === "table") wgSlot = "tl";
   el.querySelector("#wgSize").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === wgSize));
-  $("#wgPrev").innerHTML = widgetHTML(cfg, c, wgSize, photo);
-  const lists = { style: W_STYLES, tl: W_TOPS, tr: W_TOPS, table: W_TABLES };
-  el.querySelectorAll(".wg-opts").forEach((box) => {
-    const k = box.dataset.wk;
-    // миниатюра — весь виджет с этим вариантом, чтобы было видно, как он встанет
-    const kind = k === "table" ? "large" : "medium";
-    box.innerHTML = lists[k].map(([v, name]) => `<button class="wg-opt${cfg[k] === v ? " on" : ""}" data-wv="${v}" aria-pressed="${cfg[k] === v}">
-      <span class="wg-thumb ${kind}">${widgetHTML({ ...cfg, [k]: v }, c, kind, photo)}</span><span class="wg-name">${t(name)}</span></button>`).join("");
-  });
+  $("#wgPrev").innerHTML = widgetHTML(cfg, c, wgSize, photo, wgSize !== "small");
+  $("#wgPrev").querySelectorAll(".wg-slot").forEach((x) => x.classList.toggle("sel", x.dataset.slot === wgSlot));
+  const box = el.querySelector('.wg-opts[data-wk="style"]');
+  // миниатюра — весь виджет в этом стиле
+  box.innerHTML = W_STYLES.map(([v, name]) => `<button class="wg-opt${cfg.style === v ? " on" : ""}" data-wv="${v}" aria-pressed="${cfg.style === v}">
+    <span class="wg-thumb large">${widgetHTML({ ...cfg, style: v }, c, "large", photo)}</span><span class="wg-name">${t(name)}</span></button>`).join("");
+  const where = (v) => ["tl", "tr", "table"].find((k) => cfg[k] === v);
+  $("#wgBlocks").innerHTML = WG_BLOCKS.map(([v, name, kind]) => {
+    const at = where(v);
+    const mini = kind === "top" ? { ...cfg, tl: v, tr: "none", table: "none" } : { ...cfg, tl: "none", tr: "none", table: v };
+    return `<div class="wg-brow${at ? " on" : ""}" data-b="${v}" data-kind="${kind}" role="button" tabindex="0">
+      <span class="wg-mini">${widgetHTML(mini, c, "medium", photo)}</span>
+      <span class="wg-bname">${t(name)}</span>
+      ${at ? `<span class="wg-badge">${WG_SLOT_NAME[at]}</span>` : ""}
+      <span class="wg-sw${at ? " on" : ""}" role="switch" aria-checked="${!!at}"></span></div>`;
+  }).join("");
   fitWidgets(el);
+}
+function setWidget(next) {
+  settings.widget = next;
+  saveSettings();
+  fillWidget();
+  if (native) toast("Виджет обновлён", 1800, "ok");
+}
+function placeBlock(v, kind, forceOff) {
+  const cfg = { ...widgetCfg(settings) };
+  const at = ["tl", "tr", "table"].find((k) => cfg[k] === v);
+  if (forceOff || (at && at === wgSlot)) {
+    if (at) cfg[at] = "none";
+    return setWidget(cfg);
+  }
+  const fits = (k) => (kind === "table" ? k === "table" : k !== "table");
+  let slot = fits(wgSlot) ? wgSlot : kind === "table" ? "table" : cfg.tl === "none" ? "tl" : cfg.tr === "none" ? "tr" : "tl";
+  if (at && at !== slot) cfg[at] = fits(at) && kind === "top" ? cfg[slot] : "none"; // переставляем местами
+  cfg[slot] = v;
+  wgSlot = slot;
+  setWidget(cfg);
 }
 $("#wgBlock").addEventListener("click", (e) => {
   const sz = e.target.closest("#wgSize button");
   if (sz) { wgSize = sz.dataset.v; fillWidget(); return; }
+  const sl = e.target.closest(".wg-slot");
+  if (sl) { wgSlot = sl.dataset.slot; fillWidget(); return; }
+  if (e.target.closest("#wgSwap")) { const c0 = widgetCfg(settings); return setWidget({ ...c0, tl: c0.tr, tr: c0.tl }); }
+  const row = e.target.closest(".wg-brow");
+  if (row) {
+    const sw = e.target.closest(".wg-sw");
+    const on = row.classList.contains("on");
+    return placeBlock(row.dataset.b, row.dataset.kind, sw && on);
+  }
   const b = e.target.closest(".wg-opt");
   if (!b) return;
-  const k = b.closest(".wg-opts").dataset.wk;
-  settings.widget = { ...widgetCfg(settings), [k]: b.dataset.wv };
-  saveSettings();
-  fillWidget();
-  if (native) toast("Виджет обновлён", 1800, "ok");
+  setWidget({ ...widgetCfg(settings), style: b.dataset.wv });
+});
+$("#wgBlock").addEventListener("keydown", (e) => {
+  if ((e.key === "Enter" || e.key === " ") && e.target.closest(".wg-brow")) { e.preventDefault(); e.target.closest(".wg-brow").click(); }
 });
 
 function fillClasses() {

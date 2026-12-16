@@ -185,7 +185,8 @@ enum EduPage {
             }
             T["periods"]?.forEach { p in
                 let k = p["period"] as? String ?? ""
-                periods[k] = ["name": (p["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? k]
+                periods[k] = ["name": (p["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? k,
+                              "start": p["starttime"] as? String ?? "", "end": p["endtime"] as? String ?? ""]
             }
             let classes: [[String: String]] = (T["classes"] ?? []).map {
                 let n = ($0["name"] as? String ?? "").components(separatedBy: ", ").first ?? ""

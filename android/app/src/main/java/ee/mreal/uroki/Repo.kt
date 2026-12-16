@@ -146,7 +146,8 @@ class Repo(private val ctx: Context) {
         val subjects = JSONObject(); rows("subjects").forEach { subjects.put(it.getString("id"), it.optString("name")) }
         val rooms = JSONObject(); rows("classrooms").forEach { rooms.put(it.getString("id"), it.optString("short").ifBlank { it.optString("name") }) }
         val periods = JSONObject(); rows("periods").forEach {
-            periods.put(it.getString("period"), JSONObject().put("name", it.optString("name").ifBlank { it.getString("period") }))
+            periods.put(it.getString("period"), JSONObject().put("name", it.optString("name").ifBlank { it.getString("period") })
+                .put("start", it.optString("starttime")).put("end", it.optString("endtime")))
         }
         val classes = JSONArray(); rows("classes").forEach { classes.put(JSONObject().put("id", it.getString("id")).put("name", it.optString("name").split(Regex(",\\s+")).first().trim())) }
 

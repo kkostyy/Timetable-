@@ -59,6 +59,8 @@ object WidgetArt {
         val st: State?, val msg: Pair<String, String>?,
         val nextDay: List<Lesson>, val nextDayLabel: String,
         val dayLabel: (String) -> String,
+        /** Расписание звонков школы: номер, начало, конец (до 10 уроков). */
+        val bells: List<Triple<String, String, String>> = emptyList(),
     )
 
     private class Pal(
@@ -510,16 +512,24 @@ object WidgetArt {
         }
 
         fun bells(r: RectF, cols: Int) {
-            val day = st.day.filter { !it.isBreak }
-            if (day.isEmpty()) return
-            val cur = day.indexOfFirst { it.end > now }.let { if (it < 0) day.size else it }
-            val rows = ceil(day.size / cols.toFloat()).toInt()
+            fun hm(t: String) = t.split(":").let { (it.getOrNull(0)?.toIntOrNull() ?: 0) * 60 + (it.getOrNull(1)?.toIntOrNull() ?: 0) }
+            fun txt(t: String) = t.removePrefix("0").ifBlank { t }
+            val list = info.bells.ifEmpty {
+                st.day.filter { !it.isBreak }.map { Triple(it.period, it.startText, it.endText) }
+            }.take(10)
+            if (list.isEmpty()) return
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
+            val nowMin = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+            val today = java.time.LocalDate.now().toString()
+            val hasToday = st.day.any { !it.isBreak && it.date == today }
+            val cur = if (!hasToday) -1 else list.indexOfFirst { hm(it.third) > nowMin }.let { if (it < 0) list.size else it }
+            val rows = ceil(list.size / cols.toFloat()).toInt()
             val gap = if (rows > 5) 4f else 6f
             grid(r, cols, rows, gap) { cr, row, col ->
                 val i = row * cols + col
-                val x = day.getOrNull(i) ?: return@grid
+                val x = list.getOrNull(i) ?: return@grid
                 val hi = i == cur
-                val past = i < cur
+                val past = cur >= 0 && i < cur
                 cellBg(cr, hi)
                 val fs = min(14f, cr.height() * 0.42f).coerceAtLeast(8f)
                 val color = if (hi) p.hiText else if (past) a(p.text, .38f) else p.text
@@ -528,13 +538,13 @@ object WidgetArt {
                 val y = cr.centerY() - lineH(tp) / 2
                 val px = 8f
                 val numW = np.measureText("00") + 6
-                line(c, x.period.ifBlank { "${i + 1}" }, cr.left + px, y, numW, np)
-                val nxt = day.getOrNull(i + 1)
-                val gapMin = if (nxt != null && nxt.date == x.date) ((nxt.start - x.end) / 60_000).toInt() else 0
+                line(c, x.first.ifBlank { "${i + 1}" }, cr.left + px, y, numW, np)
+                val nxt = list.getOrNull(i + 1)
+                val gapMin = if (nxt != null) hm(nxt.second) - hm(x.third) else 0
                 val gp = paint(fs * 0.7f, if (hi) a(p.hiText, .6f) else a(color, .55f), true, p.mono)
                 val gt = if (gapMin > 0) "$gapMin мин" else ""
                 val gw = if (gt.isNotEmpty() && cr.width() > (if (p.mono) 175f else 165f)) gp.measureText(gt) + 4 else 0f
-                line(c, "${x.startText}–${x.endText}", cr.left + px + numW, y, cr.width() - px * 2 - numW - gw, tp)
+                line(c, "${txt(x.second)}–${txt(x.third)}", cr.left + px + numW, y, cr.width() - px * 2 - numW - gw, tp)
                 if (gw > 0) line(c, gt, cr.right - px - gw, cr.centerY() - lineH(gp) / 2, gw, gp, 2)
             }
         }

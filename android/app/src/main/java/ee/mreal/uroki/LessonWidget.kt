@@ -90,7 +90,17 @@ class LessonWidget : AppWidgetProvider() {
             val later = lessons.filter { !it.removed && !it.isBreak && it.date > st.lesson.date }
             val nd = later.firstOrNull()?.date
             val nextDay = if (nd == null) emptyList() else later.filter { it.date == nd }
-            return WidgetArt.Info(st, null, nextDay, nd?.let { repo.dayLabel(it) } ?: "", repo::dayLabel)
+            val per = base.optJSONObject("periods") ?: org.json.JSONObject()
+            val bells = per.keys().asSequence().mapNotNull { k ->
+                val o = per.optJSONObject(k) ?: return@mapNotNull null
+                val s = o.optString("start"); val e = o.optString("end")
+                if (s.isBlank() || e.isBlank()) null else Triple(o.optString("name").ifBlank { k }, s, e)
+            }.sortedBy { it.second.padStart(5, '0') }.take(10).toList().ifEmpty {
+                val wb = repo.settings.optJSONArray("widgetBells") ?: org.json.JSONArray()
+                (0 until wb.length()).mapNotNull { i -> wb.optJSONObject(i)?.let { Triple(it.optString("name"), it.optString("s"), it.optString("e")) } }
+                    .filter { it.second.isNotBlank() && it.third.isNotBlank() }.take(10)
+            }
+            return WidgetArt.Info(st, null, nextDay, nd?.let { repo.dayLabel(it) } ?: "", repo::dayLabel, bells)
         }
 
         /** Обновить виджет точно в начале/конце урока (без интернета, из кэша). */
