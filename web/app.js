@@ -507,7 +507,7 @@ function renderDList(now) {
       ${top.length ? `<section class="block"><div class="block-h">${ic("ui_filter")}Больше всего</div><ul class="tlist">${top.map(([k, n]) => `<li><span class="t36">${ic(iconForSubj(k))}</span><b>${esc(subjTr(k))}</b><span>${n}</span></li>`).join("")}</ul></section>` : ""}
       <section class="block">${d.absences.length ? `<ul class="items">${d.absences.map(absRow).join("")}</ul>` : `<small class="note">Пропусков нет.</small>`}</section>`;
   }
-  el.innerHTML = `<div class="topbar"><button class="rbtn" data-go="${kind === "dsubj" ? dSubjBack : "diary"}" aria-label="Назад">${ic("ui_back")}</button><span></span></div>
+  el.innerHTML = `<div class="topbar"><button class="rbtn" data-go="${kind === "dsubj" ? dSubjBack : "diary"}" aria-label="Назад">${ic("ui_back")}</button>${gearBtn()}</div>
     <h1 class="title">${kind === "dsubj" ? `<span class="subj-ic">${ic(iconForSubj(dSubj))}</span>` : ""}${T}</h1>${body}`;
   el.querySelectorAll("[data-df]").forEach((b) => (b.onclick = () => { dFilter = b.dataset.df; render(); }));
   bindStipPeriods(el);
@@ -604,7 +604,8 @@ function item(l, now, extra = "") {
     <div class="amt">${l.startText}<small>${l.endText}</small></div></li>`;
 }
 
-function topbar(right = "") {
+const gearBtn = () => `<button class="rbtn" data-go="settings" aria-label="Настройки">${ic("ui_gear")}</button>`;
+function topbar(right = gearBtn()) {
   return `<div class="topbar"><button class="rbtn" data-go="home" aria-label="Назад">${ic("ui_back")}</button>${right}</div>`;
 }
 
@@ -625,7 +626,7 @@ function renderHome(now) {
   const hdr = `<div class="hdr">
       <button class="avatar" data-go="profile" aria-label="Профиль">${avatarHtml(c)}</button>
       <div class="hello"><b>${c ? esc(c.name) : "Уроки"}</b><small>${longDate(now)}</small></div>
-      <button class="rbtn" data-go="settings" aria-label="Настройки"><span class="menu-ic"><i></i><i></i><i></i></span></button>
+      ${gearBtn()}
     </div>`;
   if (!c) {
     el.innerHTML = hdr + `
@@ -829,7 +830,7 @@ function renderWeek(now) {
   const marks = new Set(lessons.filter((l) => l.changed || l.removed).map((l) => l.date));
   const sel = atTime(selectedDate, "00:00");
   const day = lessons.filter((l) => l.date === selectedDate);
-  el.innerHTML = topbar(`<button class="rbtn" data-go="settings" aria-label="Настройки"><span class="menu-ic"><i></i><i></i><i></i></span></button>`) + `
+  el.innerHTML = topbar() + `
     <h1 class="title">Расписание <br>недели</h1>
     <div class="pills">
       <button class="pill ${weekOffset === 0 ? "white" : "brown"}" data-week="0">Эта неделя</button>
