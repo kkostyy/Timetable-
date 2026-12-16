@@ -5,6 +5,7 @@ import {
 } from "./core.js";
 import { PRESETS, resolveTheme, applyTheme, gradOf } from "./theme.js";
 import { t, setLang, translateDom, translateText } from "./i18n.js";
+import { widgetCfg, widgetHTML, sampleCtx, W_STYLES, W_TOPS, W_TABLES } from "./widget.js";
 
 const CHECK_MIN = 30;
 const $ = (s, r = document) => r.querySelector(s);
@@ -1150,9 +1151,58 @@ function toast(text, ms = 3500, kind = "info") {
 function saveSettings() {
   store.set("settings", settings);
   if (native && base) {
-    native.saveSettings({ ...settings, className: (cls() || {}).name || "", resolvedTheme: theme });
+    native.saveSettings({ ...settings, className: (cls() || {}).name || "", resolvedTheme: theme, widgetPhoto: !!store.get("bg", null), widgetStats: widgetStats() });
   }
 }
+
+// ---------- конструктор виджета ----------
+function widgetStats() {
+  if (!tahvel || !Array.isArray(tahvel.grades)) return null;
+  try {
+    const s = stipendState(tahvel, new Date());
+    return { avg: s.avg !== null ? fmt1(s.avg) : "—", miss: s.pct !== null ? fmt1(s.pct, 1) + " %" : "—", missSub: s.total ? `${s.skip} из ${s.exact ? "" : "≈"}${s.total}` : "" };
+  } catch { return null; }
+}
+function widgetCtx(now) {
+  const lessons = lessonsNow();
+  const st = computeState(lessons, now);
+  if (!st) return sampleCtx(now);
+  const later = lessons.filter((l) => !l.removed && !l.isBreak && l.date > st.lesson.date);
+  const nd = later.length ? later[0].date : null;
+  return {
+    st, now, nextDay: nd ? later.filter((l) => l.date === nd) : [], nextDayLabel: nd ? dayLabel(nd, now) : "",
+    dayLabel: (l) => dayLabel(l.date, now), stats: widgetStats() || { avg: "—", miss: "—", missSub: "" },
+  };
+}
+let wgSize = "large";
+function fillWidget() {
+  const el = $("#wgBlock");
+  if (!el) return;
+  const cfg = widgetCfg(settings);
+  const c = widgetCtx(new Date());
+  const photo = cardBgUrl || null;
+  el.querySelector("#wgSize").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === wgSize));
+  $("#wgPrev").innerHTML = widgetHTML(cfg, c, wgSize, photo);
+  const lists = { style: W_STYLES, tl: W_TOPS, tr: W_TOPS, table: W_TABLES };
+  el.querySelectorAll(".wg-opts").forEach((box) => {
+    const k = box.dataset.wk;
+    // миниатюра — весь виджет с этим вариантом, чтобы было видно, как он встанет
+    const kind = k === "table" ? "large" : "medium";
+    box.innerHTML = lists[k].map(([v, name]) => `<button class="wg-opt${cfg[k] === v ? " on" : ""}" data-wv="${v}" aria-pressed="${cfg[k] === v}">
+      <span class="wg-thumb ${kind}">${widgetHTML({ ...cfg, [k]: v }, c, kind, photo)}</span><span class="wg-name">${t(name)}</span></button>`).join("");
+  });
+}
+$("#wgBlock").addEventListener("click", (e) => {
+  const sz = e.target.closest("#wgSize button");
+  if (sz) { wgSize = sz.dataset.v; fillWidget(); return; }
+  const b = e.target.closest(".wg-opt");
+  if (!b) return;
+  const k = b.closest(".wg-opts").dataset.wk;
+  settings.widget = { ...widgetCfg(settings), [k]: b.dataset.wv };
+  saveSettings();
+  fillWidget();
+  if (native) toast("Виджет обновлён", 1800, "ok");
+});
 
 function fillClasses() {
   $("#classSel").innerHTML = `<option value="">— выбери класс —</option>` +
@@ -1323,6 +1373,7 @@ function openSettings() {
   $("#optHideNew").checked = (settings.hide || []).length > 0;
   $("#bgNote").textContent = store.get("bg", null) ? "Сейчас стоит твоё фото." : "Сейчас карточка в цветах темы.";
   $("#installNote").hidden = !!native;
+  fillWidget();
   $("#footLink").textContent = settings.school;
   $("#footLink").href = `https://${settings.school}/timetable/`;
   translateDom(document.body);
@@ -1437,6 +1488,7 @@ $("#bgInput").onchange = async (e) => {
     $("#bgNote").textContent = "Сейчас стоит твоё фото.";
     await updateCardBg();
     await pushWidgetBackground();
+    saveSettings(); fillWidget();
     toast(native ? "Фото поставлено на карточку и виджет" : "Фото поставлено на карточку");
   } catch {
     toast("Не получилось открыть картинку");
@@ -1447,7 +1499,8 @@ $("#bgRemove").onclick = async () => {
   store.del("bg");
   $("#bgNote").textContent = "Сейчас карточка в цветах темы.";
   await updateCardBg();
-  pushWidgetBackground();
+  await pushWidgetBackground();
+  saveSettings(); fillWidget();
 };
 
 // ---------- обновление ----------
