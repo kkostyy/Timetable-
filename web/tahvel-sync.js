@@ -94,10 +94,13 @@
   const walk = (o, ctx, depth) => {
     if (!o || typeof o !== "object" || depth > 7) return;
     if (Array.isArray(o)) { o.forEach((x) => walk(x, ctx, depth + 1)); return; }
-    const subj = subjOf(o, ctx);
+    let subj = subjOf(o, ctx);
     const g = o.grade || o.gradeCode || o.outcomeGrade;
     if (g && gradeOf(g)) {
-      add("grades", { date: dateOf(o), subject: subj, grade: gradeOf(g), type: L(o.entryType) || o.entryTypeName || "", text: (o.nameEt || o.content || o.addInfo || "").slice(0, 160) });
+      // в «последних результатах» название журнала (предмета) лежит прямо в nameEt
+      let text = (o.content || o.addInfo || "").slice(0, 160);
+      if (!subj && o.nameEt) subj = o.nameEt; else if (o.nameEt && o.nameEt !== subj && !text) text = String(o.nameEt).slice(0, 160);
+      add("grades", { date: dateOf(o), subject: subj, grade: gradeOf(g), type: L(o.entryType) || o.entryTypeName || "", text });
     }
     const a = o.absence || o.absenceCode || (typeof o.code === "string" && /PUUDUMINE/.test(o.code) ? o.code : null);
     const k = absKind(a && (a.code || a));
@@ -155,12 +158,13 @@
   }
 
   // id всех журналов (предметов) ученика — чтобы взять оценки за весь год, а не только последние
-  const journalIds = (o, acc, d) => {
+  // byName: в списке журналов (studentJournals) у журнала просто id + название; в остальных ответах верим только journalId / journal.id
+  const journalIds = (o, acc, d, byName) => {
     if (!o || typeof o !== "object" || d > 5) return acc;
-    if (Array.isArray(o)) { o.forEach((x) => journalIds(x, acc, d + 1)); return acc; }
-    const id = o.journalId || (o.id && (o.nameEt || o.journalName || o.name) ? o.id : null);
+    if (Array.isArray(o)) { o.forEach((x) => journalIds(x, acc, d + 1, byName)); return acc; }
+    const id = o.journalId || (o.journal && typeof o.journal === "object" && o.journal.id) || (byName && o.id && (o.nameEt || o.journalName || o.name) ? o.id : null);
     if (id && /^\d+$/.test(String(id))) acc.add(String(id));
-    for (const v of Object.values(o)) if (v && typeof v === "object") journalIds(v, acc, d + 1);
+    for (const [k, v] of Object.entries(o)) if (v && typeof v === "object" && k !== "journal") journalIds(v, acc, d + 1, byName);
     return acc;
   };
   let journalPath = null; // номер адреса журнала, который ответил, — дальше берём только его
@@ -169,6 +173,10 @@
     "journals/" + j + "/studentJournal?studentId=" + sid,
     "journals/" + j + "/journalStudent?studentId=" + sid,
     "journals/" + j + "/journalEntriesByStudent?studentId=" + sid,
+    "journals/studentJournal/" + j + "?studentId=" + sid,
+    "journals/" + j + "/student/" + sid,
+    "journals/" + j + "/studentEntries?studentId=" + sid,
+    "journals/" + j + "?studentId=" + sid,
   ];
 
   async function run() {
@@ -197,16 +205,24 @@
     const got = {};
     await Promise.all(Object.entries(tries).map(async ([k, p]) => { got[k] = await getAll(p); }));
     // журналы по предметам: каждый целиком (все оценки, пропуски и уроки за год)
-    const ids = [...journalIds(got.studyResults, new Set(), 0)].slice(0, 60);
+    const idSet = new Set();
+    journalIds(got.studyResults, idSet, 0, true);
+    for (const v of Object.values(got)) journalIds(v, idSet, 0, false);
+    for (const v of Object.values(captured)) journalIds(v, idSet, 0, false);
+    const ids = [...idSet].slice(0, 60);
     let ji = 0;
     const keep = (r, path) => { got["journal" + ++ji] = r; tries["journal" + ji] = path; };
     const ok = (r) => r && !r.__status && !r.__error;
     // какой адрес журнала отвечает — узнаём на первом предмете
     if (journalPath === null && ids.length) {
-      const all = journalTries(ids[0], sid);
-      for (let i = 0; i < all.length; i++) {
-        const r = await get(all[i]);
-        if (ok(r)) { journalPath = i; keep(r, all[i]); break; }
+      // пробуем адреса на первых трёх журналах (вдруг первый id оказался не журналом)
+      for (const j of ids.slice(0, 3)) {
+        const all = journalTries(j, sid);
+        for (let i = 0; i < all.length && journalPath === null; i++) {
+          const r = await get(all[i]);
+          if (ok(r) && JSON.stringify(r).length > 30) { journalPath = i; keep(r, all[i]); }
+        }
+        if (journalPath !== null) { ids.splice(ids.indexOf(j), 1); ids.unshift(j); break; }
       }
     } else if (ids.length) {
       const p0 = journalTries(ids[0], sid)[journalPath], r = await get(p0);
@@ -238,7 +254,7 @@
       tasks: out.tasks.sort(byDate).slice(0, 400),
       lessons: out.lessons.filter((x) => x.date >= yStart && x.date <= today).length
         ? out.lessons.filter((x) => x.date >= yStart && x.date <= today).reduce((a, x) => a + x.n, 0) : 0,
-      schema,
+      schema, journals: { ids: ids.length, path: journalPath, got: ji },
     });
   }
 

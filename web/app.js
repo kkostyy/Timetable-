@@ -270,6 +270,8 @@ let tahvel = null;
 async function loadTahvel() {
   if (!native || !native.getTahvel) return;
   try { const txt = await native.getTahvel(); tahvel = txt ? JSON.parse(txt) : null; } catch { tahvel = null; }
+  // старые выгрузки: название предмета попало в описание оценки
+  if (tahvel && Array.isArray(tahvel.grades)) tahvel.grades.forEach((g) => { if (!g.subject && g.text && !g.type) { g.subject = g.text; g.text = ""; } });
 }
 window.__tahvelUpdated = async () => {
   const before = tahvel && tahvel.fetched;
@@ -357,10 +359,10 @@ function renderDiary(now) {
     ${dSection("dgrades", "ui_star", "Оценки", d.grades.slice(0, 5).map(gradeRow).join(""), d.grades.length, "Оценок нет.")}
     ${dSection("dabs", "ui_clock", "Пропуски и опоздания", d.absences.slice(0, 5).map(absRow).join(""), d.absences.length, "Пропусков нет.")}` : ""}
     ${d && !d.grades.length && !d.absences.length && !d.tasks.length ? `<section class="block"><small class="note">Tahvel ответил, но записей не нашлось. Открой в Tahvel страницы «Päevik» и «Õppetulemused», потом нажми «Обновить». Не помогло — нажми «Диагностика» и пришли текст разработчику: там только названия полей, без оценок и имён.</small>
-      <div class="row diary-row"><button class="pill dark" id="tvDiag">Диагностика</button></div></section>` : d ? `<div class="row diary-row"><button class="linkbtn" id="tvDiag">Диагностика</button></div>` : ""}`;
+      <div class="row diary-row"><button class="pill dark" id="tvDiag">Диагностика</button></div></section>` : d ? `<div class="row diary-row"><button class="pill dark" id="tvDiag">Диагностика</button></div>` : ""}`;
   $("#tvSync").onclick = () => native.syncTahvel();
   const dg = $("#tvDiag");
-  if (dg) dg.onclick = () => { native.copy(JSON.stringify({ v: 1, counts: { g: d.grades.length, a: d.absences.length, t: d.tasks.length }, schema: d.schema || {} })); toast("Диагностика скопирована"); };
+  if (dg) dg.onclick = () => { native.copy(JSON.stringify({ v: 1, counts: { g: d.grades.length, a: d.absences.length, t: d.tasks.length, l: d.lessons || 0 }, journals: d.journals || null, oldest: d.grades.length ? d.grades[d.grades.length - 1].date : "", schema: d.schema || {} })); toast("Диагностика скопирована"); };
   bindDiaryButtons(el);
 }
 // строки списков дневника (общие для «Дневника» и отдельных экранов)
@@ -368,7 +370,7 @@ const taskRow = (x) => `<li class="item"><div class="t52">${ic(iconForSubj(x.sub
   <div><div class="nm"><span>${esc(subjTr(x.subject) || "Задание")}</span></div><div class="hw tv">${esc(x.text)}</div></div>
   <div class="amt">${esc(shortDate(x.date))}</div></li>`;
 const gradeRow = (g) => `<li class="item" data-subj="${esc(g.subject || "")}"><div class="t52 grade g${gradeClass(g.grade)}">${esc(g.grade)}</div>
-  <div><div class="nm"><span>${esc(subjTr(g.subject) || "—")}</span></div><div class="sb">${esc([g.type, g.text].filter(Boolean).join(" · "))}</div></div>
+  <div><div class="nm"><span>${esc(subjTr(g.subject) || "Без предмета")}</span></div><div class="sb">${esc([g.type, g.text].filter(Boolean).join(" · "))}</div></div>
   <div class="amt">${esc(shortDate(g.date))}</div></li>`;
 const absRow = (a) => `<li class="item"><div class="t52 abs ${a.kind}">${a.kind === "late" ? "H" : "P"}</div>
   <div><div class="nm"><span>${esc(subjTr(a.subject) || "—")}</span></div><div class="sb">${ABS[a.kind] || ""}</div></div>
