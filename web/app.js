@@ -423,7 +423,7 @@ const dSection = (go, icon, title, rows, total, empty) => `<section class="block
   ${rows ? `<ul class="items">${rows}</ul>` : `<small class="note">${empty}</small>`}</section>`;
 const avgOf = (list) => {
   const n = list.map((g) => Number(String(g.grade).replace(",", "."))).filter((x) => x >= 1 && x <= 5);
-  return n.length ? (n.reduce((a, b) => a + b, 0) / n.length).toFixed(2).replace(/\.?0+$/, "") : "—";
+  return n.length ? (n.reduce((a, b) => a + b, 0) / n.length).toFixed(2).replace(/\.?0+$/, "").replace(".", ",") : "—";
 };
 let dFilter = "";
 let dSubj = "", dSubjBack = "dgrades";
@@ -1082,7 +1082,10 @@ function render() {
   const now = new Date();
   const vv = ["dtasks", "dgrades", "dabs", "dstip", "dsubj"].includes(view) ? "dlist" : view;
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.dataset.view !== vv));
-  document.querySelectorAll("#tabbar [data-go]").forEach((b) => b.classList.toggle("on", b.dataset.go === view));
+  const tabOf = vv === "dlist" ? "diary" : view;
+  document.querySelectorAll("#tabbar [data-go]").forEach((b) => b.classList.toggle("on", b.dataset.go === tabOf));
+  // кнопка «Оценки» — в приложении, когда школа ведёт дневник в Tahvel (или он уже загружен)
+  $("#diaryTab").hidden = !(native && native.getTahvel && (usesTahvel() || tahvel));
   const today = ymd(now);
   const hasChanges = lessonsNow().some((l) => (l.changed || l.removed) && l.date >= today);
   $("#changesDot").hidden = !hasChanges;
