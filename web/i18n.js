@@ -194,7 +194,7 @@ const PHRASES = [
   ["Средний по предметам", "Keskmine ainete kaupa", "Average by subject"], ["Оценок за год", "Hindeid aastas", "Grades this year"], ["Прогулов за год", "Põhjuseta puudumisi aastas", "Unexcused this year"],
   ["Прогулы", "Põhjuseta puudumised", "Unexcused absences"], ["нужно", "vaja", "need"], ["До 3,7 не хватает", "3,7-ni puudu", "Short of 3.7 by"],
   ["без уважительной причины", "põhjuseta", "unexcused"], ["можно ещё", "veel lubatud", "still allowed"], ["уроков", "tundi", "lessons"],
-  ["Считается с", "Arvestatakse alates", "Counted from"], ["все оценки и пропуски за учебный год из Tahvel.", "kõik õppeaasta hinded ja puudumised Tahvelist.", "all grades and absences of the school year from Tahvel."],
+  ["Считается за учебный год", "Arvestatakse õppeaasta kohta", "Counted for the school year"], ["Считается за", "Arvestatakse", "Counted for"], ["оценки и пропуски из Tahvel.", "hinded ja puudumised Tahvelist.", "grades and absences from Tahvel."],
   ["Средний — простое среднее всех оценок, прогулы — пропуски без уважительной причины, опоздания не считаются.", "Keskmine on kõigi hinnete lihtne keskmine, arvesse lähevad põhjuseta puudumised, hilinemised mitte.", "Average is the plain mean of all grades; only unexcused absences count, lateness doesn't."],
   ["Число уроков взято из журналов Tahvel.", "Tundide arv on võetud Tahveli päevikutest.", "Lesson count comes from Tahvel journals."],
   ["Число уроков посчитано примерно по обычному расписанию, каникулы не вычтены, поэтому настоящий процент может быть выше.", "Tundide arv on hinnanguline tavalise tunniplaani järgi, vaheaegu pole maha arvatud, seega tegelik protsent võib olla suurem.", "Lesson count is estimated from the regular timetable without holidays, so the real percentage may be higher."],
@@ -202,6 +202,10 @@ const PHRASES = [
   ["Средний · нужно ≥ 3,7", "Keskmine · vaja ≥ 3,7", "Average · need ≥ 3.7"], ["По порядку", "Järjekorras", "In order"], ["Все оценки", "Kõik hinded", "All grades"],
   ["Предметы", "Ained", "Subjects"], ["Предмет", "Aine", "Subject"], ["без причины", "põhjuseta", "unexcused"], ["опозд.", "hilin.", "late"],
   ["оценок", "hinnet", "grades"], ["оценки", "hinnet", "grades"], ["оценка", "hinne", "grade"], ["Оценка", "Hinne", "Grade"], ["Без предмета", "Aineta", "No subject"],
+  ["Оценок за период", "Hindeid perioodis", "Grades this period"], ["Прогулов за период", "Põhjuseta puudumisi perioodis", "Unexcused this period"],
+  ["По периодам", "Perioodide kaupa", "By period"], ["Средний за год · нужно ≥ 3,7", "Aasta keskmine · vaja ≥ 3,7", "Year average · need ≥ 3.7"],
+  ["Средний", "Keskmine", "Average"], ["период", "periood", "period"], ["Учебный год", "Õppeaasta", "School year"], ["Год", "Aasta", "Year"], ["ещё не начался", "pole veel alanud", "not started yet"],
+  ["Число уроков посчитано примерно по обычному расписанию без каникул; отменённые уроки и e-õppe päev не учтены.", "Tundide arv on hinnanguline tavalise tunniplaani järgi ilma vaheaegadeta; ärajäänud tunde ja e-õppe päevi pole arvestatud.", "Lesson count is estimated from the regular timetable without holidays; cancelled lessons and e-learning days aren't counted."],
 ];
 const ESC = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const RULES = { et: [], en: [] };

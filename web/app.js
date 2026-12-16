@@ -287,28 +287,57 @@ const STIP = { avg: 3.7, miss: 25 };
 const yearStartOf = (now) => (now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1) + "-09-01";
 const numGrades = (list) => list.map((g) => Number(String(g.grade).replace(",", "."))).filter((x) => x >= 1 && x <= 5);
 // Сколько уроков прошло с 1 сентября: из журналов Tahvel, а если их нет — примерно по обычному расписанию
-function lessonsSoFar(d, now) {
-  // число уроков из Tahvel берём, только если оно пришло из журналов предметов и правдоподобно
-  const skipped = d ? d.absences.reduce((a, x) => a + (x.kind === "late" ? 0 : Number(x.lessons) || 1), 0) : 0;
-  if (d && d.lessons > 0 && d.journals && d.journals.got > 0 && d.lessons >= skipped) return { n: d.lessons, exact: true };
+// Учебные периоды школы (Techno TLN: 4 периода в году) и каникулы — для стипендии
+const SCHOOL_CAL = {
+  techno: {
+    periods: [["2026-09-01", "2026-11-08"], ["2026-11-09", "2027-01-31"], ["2027-02-01", "2027-04-11"], ["2027-04-12", "2027-06-20"]],
+    holidays: [["2026-12-21", "2027-01-03"], ["2027-06-21", "2027-08-31"]],
+  },
+};
+const schoolCal = () => (/techno/i.test(settings.school || "") ? SCHOOL_CAL.techno : null);
+const inHoliday = (ds, cal) => !!(cal && cal.holidays.some(([a, b]) => ds >= a && ds <= b));
+// выбранный диапазон: весь год или период (по умолчанию — текущий период)
+function stipRange(d, now, force) {
+  const today = ymd(now), cal = schoolCal();
+  const yFrom = (d && d.yearStart) || yearStartOf(now);
+  const periods = cal ? cal.periods.filter(([a, b]) => b >= yFrom && a <= addDaysStr(yFrom, 366)) : [];
+  let pick = force || store.get("stipPeriod", "auto");
+  if (pick === "auto") { const i = periods.findIndex(([a, b]) => today >= a && today <= b); pick = i >= 0 ? String(i + 1) : "year"; }
+  const i = Number(pick) - 1;
+  if (pick !== "year" && periods[i]) return { key: pick, from: periods[i][0], to: periods[i][1], periods, today };
+  return { key: "year", from: yFrom, to: addDaysStr(yFrom, 365), periods, today };
+}
+const inRange = (x, r) => x.date && x.date >= r.from && x.date <= r.to;
+// Сколько уроков прошло в диапазоне: из журналов Tahvel, а если их нет — примерно по обычному расписанию без каникул
+function lessonsSoFar(d, now, r) {
+  r = r || stipRange(d, now);
+  const to = r.to < r.today ? r.to : r.today;
+  if (to < r.from) return { n: 0, exact: false };
+  const skipped = d ? d.absences.filter((x) => inRange(x, r)).reduce((a, x) => a + (x.kind === "late" ? 0 : Number(x.lessons) || 1), 0) : 0;
+  if (d && d.lessonDays && d.journals && d.journals.got > 0) {
+    const n = Object.entries(d.lessonDays).reduce((a, [ds, k]) => a + (ds >= r.from && ds <= to ? k : 0), 0);
+    if (n > 0 && n >= skipped) return { n, exact: true };
+  }
   if (!base || !settings.classId) return { n: 0, exact: false };
-  const from = (d && d.yearStart) || yearStartOf(now), to = ymd(now);
+  const cal = schoolCal();
   let n = 0;
-  for (let m = mondayOf(atTime(from, "12:00")); ymd(m) <= to; m = addDays(m, 7)) {
+  for (let m = mondayOf(atTime(r.from, "12:00")); ymd(m) <= to; m = addDays(m, 7)) {
     n += buildLessons(base, settings.classId, settings, regularItems(base, settings.classId, m), dict)
-      .filter((l) => !l.isBreak && !l.removed && l.date >= from && l.date <= to).length;
+      .filter((l) => !l.isBreak && !l.removed && l.date >= r.from && l.date <= to && !inHoliday(l.date, cal)).length;
   }
   return { n, exact: false };
 }
-function stipendState(d, now) {
-  const nums = numGrades(d.grades);
+function stipendState(d, now, force) {
+  const r = stipRange(d, now, force);
+  const g = d.grades.filter((x) => inRange(x, r)), ab = d.absences.filter((x) => inRange(x, r));
+  const nums = numGrades(g);
   const avg = nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
-  const skip = d.absences.filter((a) => a.kind === "unexcused" || a.kind === "absent").reduce((a, x) => a + (Number(x.lessons) || 1), 0);
-  const tot = lessonsSoFar(d, now);
+  const skip = ab.filter((a) => a.kind === "unexcused" || a.kind === "absent").reduce((a, x) => a + (Number(x.lessons) || 1), 0);
+  const tot = lessonsSoFar(d, now, r);
   const pct = tot.n ? (skip / tot.n) * 100 : null;
   const avgOk = avg !== null && avg >= STIP.avg - 1e-9;
   const missOk = pct !== null && pct < STIP.miss;
-  return { avg, nGrades: nums.length, skip, total: tot.n, exact: tot.exact, pct, avgOk, missOk, ok: avgOk && missOk };
+  return { r, grades: g, absences: ab, avg, nGrades: nums.length, skip, total: tot.n, exact: tot.exact, pct, avgOk, missOk, ok: avgOk && missOk };
 }
 const fmt1 = (x, k = 2) => x.toFixed(k).replace(/\.?0+$/, "").replace(".", ",");
 function stipendBlock(d, now) {
@@ -318,14 +347,22 @@ function stipendBlock(d, now) {
   const bar = (v, max, good) => `<i class="sbar ${good ? "ok" : "bad"}"><i style="width:${Math.max(2, Math.min(100, (v / max) * 100)).toFixed(1)}%"></i></i>`;
   const needAvg = s.avg !== null && !s.avgOk ? `<small class="note">До 3,7 не хватает ${fmt1(STIP.avg - s.avg)}</small>` : "";
   const room = s.pct !== null && s.missOk ? Math.max(0, Math.ceil(s.total * STIP.miss / 100) - 1 - s.skip) : 0;
+  const dm = (ds) => ds.slice(8, 10) + "." + ds.slice(5, 7);
+  const per = s.r.periods.length ? `<div class="chips stip-per">${[["year", "Год"], ...s.r.periods.map((_, i) => [String(i + 1), `${i + 1} период`])]
+    .map(([k, t]) => { const ps = stipendState(d, now, k); return `<button class="chip ${k === s.r.key ? "on" : ""}" data-sp="${k}">${t}<small class="${ps.avg !== null && !ps.avgOk ? "lowv" : ""}">${ps.avg !== null ? fmt1(ps.avg) : "—"}</small></button>`; }).join("")}</div>` : "";
   return `<section class="block stip ${known ? (s.ok ? "ok" : "bad") : ""}" data-go="dstip">
     <div class="block-h">${ic("ui_star")}Стипендия<span class="stip-v">${verdict}</span></div>
+    ${per}<small class="note stip-range">${s.r.key === "year" ? "Учебный год" : `${s.r.key} период`} · ${dm(s.r.from)}–${dm(s.r.to)}${s.r.today < s.r.from ? " · ещё не начался" : ""}</small>
     <div class="srow"><div class="sl"><span>Средний балл</span><b>${s.avg !== null ? fmt1(s.avg) : "—"} <small>/ нужно ≥ 3,7</small></b></div>
       ${s.avg !== null ? bar(s.avg - 1, 4, s.avgOk) : ""}${needAvg}</div>
     <div class="srow"><div class="sl"><span>Прогулы</span><b>${s.pct !== null ? fmt1(s.pct, 1) + " %" : "—"} <small>/ нужно &lt; 25 %</small></b></div>
       ${s.pct !== null ? bar(s.pct, STIP.miss, s.missOk) : ""}
       <small class="note">${s.skip} ${s.total ? `/ ${s.exact ? "" : "≈"}${s.total} уроков` : "уроков"} без уважительной причины${s.pct !== null && s.missOk ? ` · можно ещё ${room}` : ""}</small></div>
   </section>`;
+}
+
+function bindStipPeriods(el) {
+  el.querySelectorAll("[data-sp]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); store.set("stipPeriod", b.dataset.sp); render(); }));
 }
 
 function renderDiary(now) {
@@ -363,6 +400,7 @@ function renderDiary(now) {
     ${d && !d.grades.length && !d.absences.length && !d.tasks.length ? `<section class="block"><small class="note">Tahvel ответил, но записей не нашлось. Открой в Tahvel страницы «Päevik» и «Õppetulemused», потом нажми «Обновить». Не помогло — нажми «Диагностика» и пришли текст разработчику: там только названия полей, без оценок и имён.</small>
       <div class="row diary-row"><button class="pill dark" id="tvDiag">Диагностика</button></div></section>` : d ? `<div class="row diary-row"><button class="pill dark" id="tvDiag">Диагностика</button></div>` : ""}`;
   $("#tvSync").onclick = () => native.syncTahvel();
+  bindStipPeriods(el);
   const dg = $("#tvDiag");
   if (dg) dg.onclick = () => { native.copy(JSON.stringify({ v: 1, counts: { g: d.grades.length, a: d.absences.length, t: d.tasks.length, l: d.lessons || 0 }, journals: d.journals || null, oldest: d.grades.length ? d.grades[d.grades.length - 1].date : "", schema: d.schema || {} })); toast("Диагностика скопирована"); };
   bindDiaryButtons(el);
@@ -391,7 +429,7 @@ let dFilter = "";
 let dSubj = "", dSubjBack = "dgrades";
 const avgNum = (list) => { const n = numGrades(list); return n.length ? n.reduce((a, b) => a + b, 0) / n.length : null; };
 // строка предмета: нажимаешь — открываются все его оценки
-const subjRow = (d, x) => { const g = d.grades.filter((y) => y.subject === x), a = avgNum(g);
+const subjRow = (d, x, list) => { const g = (list || d.grades).filter((y) => y.subject === x), a = avgNum(g);
   return `<li class="item subj-row" data-subj="${esc(x)}"><div class="t52">${ic(iconForSubj(x))}</div>
     <div><div class="nm"><span>${esc(subjTr(x))}</span></div><div class="sb">${g.length} ${g.length % 10 === 1 && g.length % 100 !== 11 ? "оценка" : [2, 3, 4].includes(g.length % 10) && ![12, 13, 14].includes(g.length % 100) ? "оценки" : "оценок"} · ${g.slice(0, 8).map((y) => esc(y.grade)).join(" ")}</div></div>
     <div class="amt ${a !== null && a < STIP.avg ? "lowv" : ""}">${a !== null ? fmt1(a) : "—"}<i class="dchev">›</i></div></li>`; };
@@ -421,7 +459,9 @@ function renderDList(now) {
     const dist = [5, 4, 3, 2, 1].map((v) => [v, numGrades(g).filter((y) => Math.round(y) === v).length]);
     const mx = Math.max(1, ...dist.map((x) => x[1]));
     const chron = [...g].reverse();
-    body = `<div class="dstats two"><div class="dstat ${a !== null && a < STIP.avg ? "low" : ""}"><b>${a !== null ? fmt1(a) : "—"}</b><span>Средний · нужно ≥ 3,7</span></div><div class="dstat"><b>${g.length}</b><span>Оценок за год</span></div></div>
+    const rr = stipRange(d, now, "year").periods;
+    const perSubj = rr.length ? `<div class="dstats four">${rr.map((p, i) => { const v = avgNum(g.filter((y) => y.date >= p[0] && y.date <= p[1])); return `<div class="dstat ${v !== null && v < STIP.avg ? "low" : ""}"><b>${v !== null ? fmt1(v) : "—"}</b><span>${i + 1} период</span></div>`; }).join("")}</div>` : "";
+    body = perSubj + `<div class="dstats two"><div class="dstat ${a !== null && a < STIP.avg ? "low" : ""}"><b>${a !== null ? fmt1(a) : "—"}</b><span>Средний за год · нужно ≥ 3,7</span></div><div class="dstat"><b>${g.length}</b><span>Оценок за год</span></div></div>
       ${g.length ? `<section class="block"><div class="block-h">${ic("ui_star")}По порядку</div><div class="gseq">${chron.map((y) => `<span class="gchip g${gradeClass(y.grade)}" title="${esc(shortDate(y.date))}">${esc(y.grade)}</span>`).join("")}</div>
         <div class="gdist">${dist.map(([v, n]) => `<div><span>${v}</span><i class="sbar ${v >= 4 ? "ok" : v === 3 ? "mid" : "bad"}"><i style="width:${((n / mx) * 100).toFixed(1)}%"></i></i><b>${n}</b></div>`).join("")}</div></section>` : ""}
       <section class="block"><div class="block-h">${ic("ui_list")}Оценки</div>${g.length ? `<ul class="items">${g.map((y) => `<li class="item"><div class="t52 grade g${gradeClass(y.grade)}">${esc(y.grade)}</div>
@@ -430,17 +470,27 @@ function renderDList(now) {
       <section class="block"><div class="block-h">${ic("ui_clock")}Пропуски и опоздания<span class="dall">${skip} без причины · ${late} опозд.</span></div>${ab.length ? `<ul class="items">${ab.map(absRow).join("")}</ul>` : `<small class="note">Пропусков нет.</small>`}</section>`;
   } else if (kind === "dstip") {
     const s = stipendState(d, now);
-    const subs = [...new Set(d.grades.map((g) => g.subject).filter(Boolean))]
-      .map((x) => { const n = numGrades(d.grades.filter((g) => g.subject === x)); return [x, n.length ? n.reduce((a, b) => a + b, 0) / n.length : null]; })
+    const subs = [...new Set(s.grades.map((g) => g.subject).filter(Boolean))]
+      .map((x) => { const n = numGrades(s.grades.filter((g) => g.subject === x)); return [x, n.length ? n.reduce((a, b) => a + b, 0) / n.length : null]; })
       .filter((x) => x[1] !== null).sort((a, b) => a[1] - b[1]);
     const miss = {};
-    d.absences.filter((a) => a.kind === "unexcused" || a.kind === "absent").forEach((a) => { const k = a.subject || "—"; miss[k] = (miss[k] || 0) + (Number(a.lessons) || 1); });
+    s.absences.filter((a) => a.kind === "unexcused" || a.kind === "absent").forEach((a) => { const k = a.subject || "—"; miss[k] = (miss[k] || 0) + (Number(a.lessons) || 1); });
     const topMiss = Object.entries(miss).sort((a, b) => b[1] - a[1]).slice(0, 6);
-    body = stipendBlock(d, now).replace(' data-go="dstip"', "") + `
-      <div class="dstats two"><div class="dstat"><b>${s.nGrades}</b><span>Оценок за год</span></div><div class="dstat"><b>${s.skip}</b><span>Прогулов за год</span></div></div>
-      ${subs.length ? `<section class="block"><div class="block-h">${ic("ui_filter")}Средний по предметам</div><ul class="items">${subs.map(([k]) => subjRow(d, k)).join("")}</ul></section>` : ""}
+    const perRows = s.r.periods.map((p, i) => {
+      const ps = stipendState(d, now, String(i + 1));
+      const started = ps.r.today >= ps.r.from;
+      return `<li class="prow ${!started ? "future" : ps.avg !== null && ps.pct !== null ? (ps.ok ? "ok" : "bad") : ""}" data-sp="${i + 1}"><b>${i + 1}</b>
+        <span class="pd">${p[0].slice(8, 10)}.${p[0].slice(5, 7)}–${p[1].slice(8, 10)}.${p[1].slice(5, 7)}</span>
+        <span class="pv ${ps.avg !== null && !ps.avgOk ? "lowv" : ""}">${ps.avg !== null ? fmt1(ps.avg) : "—"}</span>
+        <span class="pv ${ps.pct !== null && !ps.missOk ? "lowv" : ""}">${ps.pct !== null ? fmt1(ps.pct, 1) + " %" : "—"}</span>
+        <i class="pdot"></i></li>`;
+    }).join("");
+    body = stipendBlock(d, now).replace(' data-go="dstip"', "") + (perRows ? `<section class="block"><div class="block-h">${ic("ui_calendar")}По периодам</div>
+      <div class="phead"><span></span><span></span><span>Средний</span><span>Прогулы</span><span></span></div><ul class="plist">${perRows}</ul></section>` : "") + `
+      <div class="dstats two"><div class="dstat"><b>${s.nGrades}</b><span>${s.r.key === "year" ? "Оценок за год" : "Оценок за период"}</span></div><div class="dstat"><b>${s.skip}</b><span>${s.r.key === "year" ? "Прогулов за год" : "Прогулов за период"}</span></div></div>
+      ${subs.length ? `<section class="block"><div class="block-h">${ic("ui_filter")}Средний по предметам</div><ul class="items">${subs.map(([k]) => subjRow(d, k, s.grades)).join("")}</ul></section>` : ""}
       ${topMiss.length ? `<section class="block"><div class="block-h">${ic("ui_clock")}Прогулы по предметам</div><ul class="tlist">${topMiss.map(([k, n]) => `<li><span class="t36">${ic(iconForSubj(k))}</span><b>${esc(subjTr(k))}</b><span>${n}</span></li>`).join("")}</ul></section>` : ""}
-      <small class="note">Считается с ${esc(shortDate((d.yearStart) || yearStartOf(now)))}: все оценки и пропуски за учебный год из Tahvel. Средний — простое среднее всех оценок, прогулы — пропуски без уважительной причины, опоздания не считаются. ${s.exact ? "Число уроков взято из журналов Tahvel." : "Число уроков посчитано примерно по обычному расписанию, каникулы не вычтены, поэтому настоящий процент может быть выше."} Точные правила — у школы.</small>`;
+      <small class="note">Считается ${s.r.key === "year" ? "за учебный год" : `за ${s.r.key} период`}, ${esc(s.r.from.slice(8, 10) + "." + s.r.from.slice(5, 7))}–${esc(s.r.to.slice(8, 10) + "." + s.r.to.slice(5, 7))}: оценки и пропуски из Tahvel. Средний — простое среднее всех оценок, прогулы — пропуски без уважительной причины, опоздания не считаются. ${s.exact ? "Число уроков взято из журналов Tahvel." : schoolCal() ? "Число уроков посчитано примерно по обычному расписанию без каникул; отменённые уроки и e-õppe päev не учтены." : "Число уроков посчитано примерно по обычному расписанию, каникулы не вычтены, поэтому настоящий процент может быть выше."} Точные правила — у школы.</small>`;
   } else if (kind === "dgrades") {
     const subs = [...new Set(d.grades.map((g) => g.subject).filter(Boolean))].sort((a, b) => subjTr(a).localeCompare(subjTr(b)));
     const list = dFilter ? d.grades.filter((g) => g.subject === dFilter) : d.grades;
@@ -460,6 +510,7 @@ function renderDList(now) {
   el.innerHTML = `<div class="topbar"><button class="rbtn" data-go="${kind === "dsubj" ? dSubjBack : "diary"}" aria-label="Назад">${ic("ui_back")}</button><span></span></div>
     <h1 class="title">${kind === "dsubj" ? `<span class="subj-ic">${ic(iconForSubj(dSubj))}</span>` : ""}${T}</h1>${body}`;
   el.querySelectorAll("[data-df]").forEach((b) => (b.onclick = () => { dFilter = b.dataset.df; render(); }));
+  bindStipPeriods(el);
   if (kind !== "dsubj") el.querySelectorAll("[data-subj]").forEach((b) => b.dataset.subj && (b.onclick = () => { dSubj = b.dataset.subj; dSubjBack = kind; go("dsubj"); }));
 }
 

@@ -285,6 +285,7 @@
       tasks: out.tasks.sort(byDate).slice(0, 400),
       lessons: out.lessons.filter((x) => x.date >= yStart && x.date <= today).length
         ? out.lessons.filter((x) => x.date >= yStart && x.date <= today).reduce((a, x) => a + x.n, 0) : 0,
+      lessonDays: out.lessons.filter((x) => x.date >= yStart && x.date <= today).reduce((m, x) => { m[x.date] = (m[x.date] || 0) + x.n; return m; }, {}),
       schema, journals: { year: !!year, ids: ids.length, path: journalPath, got: ji },
     });
   }

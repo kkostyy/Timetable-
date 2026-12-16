@@ -755,3 +755,26 @@ button:active, .pill:active, .act:active, .chip:active, .dtile:active, .rbtn:act
 .item .sb, .item .hw { overflow-wrap: anywhere; word-break: break-word; }
 #view-dlist .item .sb, #view-diary .item .sb { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #view-dlist, #view-diary { overflow-x: hidden; }
+
+/* ---------- Стипендия по периодам ---------- */
+.stip-per { margin: 2px 0 6px; flex-wrap: wrap; }
+.stip-per .chip small { margin-left: 6px; font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 600; opacity: .8; }
+.stip-per .chip small.lowv { color: #ff8b85; opacity: 1; }
+.stip-range { display: block; margin: 0 0 4px; }
+.dstats.four { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.dstats.four .dstat { padding: 12px 10px; }
+.dstats.four .dstat b { font-size: 20px; }
+.phead, .plist li { display: grid; grid-template-columns: 28px 1fr 64px 70px 10px; align-items: center; gap: 8px; }
+.phead { font-size: 11px; color: var(--t3); padding: 0 0 6px; }
+.phead span:nth-child(3), .phead span:nth-child(4), .plist .pv { text-align: right; }
+.plist { list-style: none; margin: 0; padding: 0; }
+.plist li { padding: 10px 0; cursor: pointer; }
+.plist li + li { border-top: 1px solid rgba(255,255,255,.06); }
+.plist b { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; background: rgba(255,255,255,.06); font: 600 14px "JetBrains Mono", ui-monospace, monospace; }
+.plist .pd { color: var(--t2); font: 500 13px "JetBrains Mono", ui-monospace, monospace; }
+.plist .pv { font: 600 15px "JetBrains Mono", ui-monospace, monospace; color: var(--t1); }
+.plist .pv.lowv { color: #ff8b85; }
+.plist .pdot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.15); }
+.plist li.ok .pdot { background: #4cc38a; }
+.plist li.bad .pdot { background: #ff8b85; }
+.plist li.future { opacity: .45; }
