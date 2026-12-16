@@ -64,13 +64,14 @@
   const seen = new Set();
   // Одна и та же запись приходит из нескольких адресов — сравниваем по сути, а не по всем полям
   const keyOf = {
-    grades: (r) => [r.date, r.subject, r.grade, r.type].join("|"),
+    grades: (r) => [r.date, r.subject, r.grade].join("|"),
     absences: (r) => [r.date, r.subject, r.kind, r.nr || ""].join("|"),
     lessons: (r) => [r.date, r.subject, r.nr || ""].join("|"),
     tasks: (r) => [r.date, r.subject, r.text].join("|"),
   };
   let kept = {};
   let inJournal = false;
+  let forced = ""; // в журнале предмета все записи — этого предмета
   const add = (list, rec) => {
     let k = list + keyOf[list](rec);
     // пропуск: в одном ответе есть номер урока, в другом нет — это одна запись; разные номера — разные уроки
@@ -82,7 +83,8 @@
     }
     if (seen.has(k)) {
       const old = kept[k];
-      if (old && !old.text && rec.text) old.text = rec.text;
+      if (old && rec.text && (!old.text || rec.text.length > old.text.length)) old.text = rec.text;
+      if (old && !old.type && rec.type) old.type = rec.type;
       if (old && rec.lessons > (old.lessons || 0)) old.lessons = rec.lessons;
       if (old && rec.n > (old.n || 0)) old.n = rec.n;
       return;
@@ -92,16 +94,27 @@
     out[list].push(rec);
   };
   const LEAF = new Set(["grade", "gradeCode", "outcomeGrade", "absence", "absenceCode", "entryType", "journal", "subject", "curriculumModule"]);
+  // тип записи журнала: код Tahvel → понятное название (неизвестные коды не показываем)
+  const TYPES = { T: "Tund", H: "Hindamine", I: "Iseseisev töö", E: "Eksam", L: "Lõpptulemus", R: "Perioodi hinne", P: "Praktiline töö", K: "Kontrolltöö", O: "Õpiväljund" };
+  const typeName = (o) => {
+    const e = o.entryType;
+    const code = typeof e === "string" ? e : e && e.code;
+    const nm = (e && typeof e === "object" && (e.nameEt || e.name)) || o.entryTypeName || "";
+    if (nm && !/^[A-Z_]+$/.test(nm)) return String(nm);
+    const m = /_([A-Z]+)$/.exec(code || "");
+    return m && TYPES[m[1]] ? TYPES[m[1]] : "";
+  };
   const walk = (o, ctx, depth) => {
     if (!o || typeof o !== "object" || depth > 7) return;
     if (Array.isArray(o)) { o.forEach((x) => walk(x, ctx, depth + 1)); return; }
-    let subj = subjOf(o, ctx);
+    let subj = forced || subjOf(o, ctx);
     const g = o.grade || o.gradeCode || o.outcomeGrade;
     if (g && gradeOf(g)) {
       // в «последних результатах» название журнала (предмета) лежит прямо в nameEt
-      let text = (o.content || o.addInfo || "").slice(0, 160);
+      const str = (x) => (typeof x === "string" ? x : "");
+      let text = [str(o.entryNameEt), str(o.content) || str(o.addInfo)].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(" — ").slice(0, 200);
       if (!subj && o.nameEt) subj = o.nameEt; else if (o.nameEt && o.nameEt !== subj && !text) text = String(o.nameEt).slice(0, 160);
-      add("grades", { date: dateOf(o), subject: subj, grade: gradeOf(g), type: L(o.entryType) || o.entryTypeName || "", text });
+      add("grades", { date: dateOf(o), subject: subj, grade: gradeOf(g), type: typeName(o), text });
     }
     const a = o.absence || o.absenceCode || (typeof o.code === "string" && /PUUDUMINE/.test(o.code) ? o.code : null);
     const k = absKind(a && (a.code || a));
@@ -164,10 +177,16 @@
     if (!o || typeof o !== "object" || d > 5) return acc;
     if (Array.isArray(o)) { o.forEach((x) => journalIds(x, acc, d + 1, byName)); return acc; }
     const id = o.journalId || (o.journal && typeof o.journal === "object" && o.journal.id) || (byName && o.id && (o.nameEt || o.journalName || o.name) ? o.id : null);
-    if (id && /^\d+$/.test(String(id))) acc.add(String(id));
+    if (id && /^\d+$/.test(String(id))) {
+      acc.add(String(id));
+      const nm = byName ? L(o.nameEt) || o.journalName || L(o.name) : o.journalName || (o.journal && L(o.journal));
+      if (nm && !jName[String(id)]) jName[String(id)] = String(nm);
+    }
     for (const [k, v] of Object.entries(o)) if (v && typeof v === "object" && k !== "journal") journalIds(v, acc, d + 1, byName);
     return acc;
   };
+  const jName = {}; // id журнала → название предмета
+  const jOf = {};   // ключ ответа → id журнала
   let journalPath = null; // номер адреса журнала, который ответил, — дальше берём только его
   const journalTries = (j, sid) => [
     "journals/studentJournal?studentId=" + sid + "&journalId=" + j,
@@ -220,7 +239,7 @@
     for (const v of Object.values(captured)) journalIds(v, idSet, 0, false);
     const ids = [...idSet].slice(0, 60);
     let ji = 0;
-    const keep = (r, path) => { got["journal" + ++ji] = r; tries["journal" + ji] = path; };
+    const keep = (r, path, j) => { got["journal" + ++ji] = r; tries["journal" + ji] = path; jOf["journal" + ji] = j; };
     const ok = (r) => r && !r.__status && !r.__error;
     // какой адрес журнала отвечает — узнаём на первом предмете
     if (journalPath === null && ids.length) {
@@ -229,19 +248,19 @@
         const all = journalTries(j, sid);
         for (let i = 0; i < all.length && journalPath === null; i++) {
           const r = await get(all[i]);
-          if (ok(r) && JSON.stringify(r).length > 30) { journalPath = i; keep(r, all[i]); }
+          if (ok(r) && JSON.stringify(r).length > 30) { journalPath = i; keep(r, all[i], j); }
         }
         if (journalPath !== null) { ids.splice(ids.indexOf(j), 1); ids.unshift(j); break; }
       }
     } else if (ids.length) {
       const p0 = journalTries(ids[0], sid)[journalPath], r = await get(p0);
-      if (ok(r)) keep(r, p0);
+      if (ok(r)) keep(r, p0, ids[0]);
     }
     // остальные — по 6 одновременно
     for (let i = 1; journalPath !== null && i < ids.length; i += 6) {
       await Promise.all(ids.slice(i, i + 6).map(async (j) => {
         const path = journalTries(j, sid)[journalPath], r = await get(path);
-        if (ok(r)) keep(r, path);
+        if (ok(r)) keep(r, path, j);
       }));
     }
     out.grades = []; out.absences = []; out.tasks = []; out.lessons = []; seen.clear(); kept = {};
@@ -249,9 +268,10 @@
     for (const [k, v] of Object.entries(got)) {
       schema[(tries[k] || k).replace(/\d{3,}/g, "{id}")] = v && (v.__status || v.__error) ? v.__status || "error" : shape(v, 0);
       inJournal = /^journal\d/.test(k); // число уроков — только из журналов предметов
-      if (v && !v.__status && !v.__error) walk(v, "", 0);
+      forced = inJournal ? jName[jOf[k]] || "" : "";
+      if (v && !v.__status && !v.__error) walk(v, forced, 0);
     }
-    inJournal = false;
+    inJournal = false; forced = "";
     for (const [u, v] of Object.entries(captured)) {
       schema["seen " + u.replace(/\d{3,}/g, "{id}").replace(/=[^&]*/g, "=")] = shape(v, 0);
       walk(v, "", 0);
