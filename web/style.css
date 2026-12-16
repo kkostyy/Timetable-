@@ -728,3 +728,24 @@ button:active, .pill:active, .act:active, .chip:active, .dtile:active, .rbtn:act
 .sbar > i { display: block; height: 100%; border-radius: inherit; background: var(--grad); transition: width .6s cubic-bezier(.32,.72,0,1); }
 .sbar.bad > i { background: linear-gradient(90deg, #ff8b85, #ff5f57); }
 .tlist li > span.lowv { color: #ff8b85; }
+
+/* ---------- Экран предмета ---------- */
+.subj-row, .dlist-tap [data-subj] { cursor: pointer; }
+#view-dlist .item[data-subj]:not([data-subj=""]):active { transform: scale(.985); }
+.item .amt.lowv { color: #ff8b85; }
+.item .amt .dchev { font-style: normal; margin-left: 6px; color: var(--t3); }
+.subj-row .sb { font-family: "JetBrains Mono", ui-monospace, monospace; letter-spacing: .04em; }
+.dstat.low b { color: #ff8b85; }
+.title .subj-ic { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; margin-right: 10px; vertical-align: -6px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); color: var(--tint); }
+.title .subj-ic svg { width: 22px; height: 22px; }
+.gseq { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 14px; }
+.gchip { min-width: 30px; height: 30px; padding: 0 6px; border-radius: 9px; display: grid; place-items: center; font: 600 14px "JetBrains Mono", ui-monospace, monospace; background: rgba(255,255,255,.06); color: var(--t1); border: 1px solid rgba(255,255,255,.06); }
+.gchip.gok { background: var(--grad); color: var(--on-accent); border-color: transparent; }
+.gchip.gbad { background: rgba(255,95,87,.14); color: #ff8b85; }
+.gdist { display: grid; gap: 7px; }
+.gdist > div { display: grid; grid-template-columns: 16px 1fr 24px; align-items: center; gap: 10px; font: 500 13px "JetBrains Mono", ui-monospace, monospace; color: var(--t2); }
+.gdist b { text-align: right; color: var(--t1); font-weight: 600; }
+.sbar.mid > i { background: linear-gradient(90deg, #f5c04a, #e9a23b); }
+.subj-row .sb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.subj-row > div:nth-child(2) { min-width: 0; }
+.gchip.gmid { background: var(--brown); color: var(--on-brown); }

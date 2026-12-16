@@ -199,6 +199,9 @@ const PHRASES = [
   ["Число уроков взято из журналов Tahvel.", "Tundide arv on võetud Tahveli päevikutest.", "Lesson count comes from Tahvel journals."],
   ["Число уроков посчитано примерно по обычному расписанию, каникулы не вычтены, поэтому настоящий процент может быть выше.", "Tundide arv on hinnanguline tavalise tunniplaani järgi, vaheaegu pole maha arvatud, seega tegelik protsent võib olla suurem.", "Lesson count is estimated from the regular timetable without holidays, so the real percentage may be higher."],
   ["Точные правила — у школы.", "Täpsed reeglid on koolil.", "Your school has the exact rules."],
+  ["Средний · нужно ≥ 3,7", "Keskmine · vaja ≥ 3,7", "Average · need ≥ 3.7"], ["По порядку", "Järjekorras", "In order"], ["Все оценки", "Kõik hinded", "All grades"],
+  ["Предметы", "Ained", "Subjects"], ["Предмет", "Aine", "Subject"], ["без причины", "põhjuseta", "unexcused"], ["опозд.", "hilin.", "late"],
+  ["оценок", "hinnet", "grades"], ["оценки", "hinnet", "grades"], ["оценка", "hinne", "grade"], ["Оценка", "Hinne", "Grade"],
 ];
 const ESC = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const RULES = { et: [], en: [] };
