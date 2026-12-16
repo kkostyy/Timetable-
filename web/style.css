@@ -824,16 +824,20 @@ button:active, .pill:active, .act:active, .chip:active, .dtile:active, .rbtn:act
 .wg-top > .cmp { flex: none; height: 100%; display: flex; align-items: center; justify-content: center; }
 .wg-les { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; }
 .wg-les small { font-size: 11px; font-weight: 700; color: var(--wacc); }
-.wg-les b { font-weight: 700; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; hyphens: auto; }
+.wg-les b { font-weight: 700; line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: normal; hyphens: manual; }
 .wg-les span { font-size: 12px; color: var(--wmuted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wg-ring { position: relative; flex: none; }
 .wg-ring svg { display: block; }
 .wg-ring > div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .wg-ring b { font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 700; line-height: 1; }
 .wg-ring small { color: var(--wmuted); }
-.wg-cd { display: flex; flex-direction: column; gap: 2px; width: 100%; }
-.wg-cd small { font-size: 12px; color: var(--wmuted); }
-.wg-cd b { font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 700; line-height: 1; white-space: nowrap; }
+.wg-cd { display: flex; align-items: center; gap: 12px; width: 100%; }
+.wg-cd > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.wg-cd small { color: var(--wmuted); }
+.wg-cd b { font-weight: 700; line-height: 1.05; white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.wg-board .wg-cd b { font-family: "JetBrains Mono", ui-monospace, monospace; }
+.wg-bellbtn { flex: none; display: grid; place-items: center; background: var(--wcell); box-shadow: inset 0 0 0 1px var(--wtrack); color: var(--wmuted); }
+.wg-bellbtn svg { width: 46%; height: 46%; }
 .wg-cd i { font-style: normal; color: var(--wmuted); }
 .wg-small { height: 100%; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
 .wg-small.wg-s-ring { align-items: center; text-align: center; }

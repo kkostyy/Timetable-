@@ -49,6 +49,11 @@ object WidgetArt {
         }
     }
 
+    /** Где поверх картинки поставить живой отсчёт мм:сс (Chronometer), если он есть. */
+    data class Timer(val x: Float, val y: Float, val size: Float, val color: Int, val target: Long, val mono: Boolean)
+    var timer: Timer? = null
+        private set
+
     /** Что показать: состояние урока или сообщение. */
     class Info(
         val st: State?, val msg: Pair<String, String>?,
@@ -131,7 +136,7 @@ object WidgetArt {
         StaticLayout.Builder.obtain(s, 0, s.length, p, w.toInt().coerceAtLeast(10))
             .setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL).setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
-            .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NORMAL).build()
+            .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE).build()
 
     private fun draw(c: Canvas, l: StaticLayout, x: Float, y: Float) {
         c.save(); c.translate(x, y); l.draw(c); c.restore()
@@ -144,6 +149,7 @@ object WidgetArt {
         val bmp = Bitmap.createBitmap((w * k).toInt(), (h * k).toInt(), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.scale(k, k)
+        timer = null
         val cfg = Cfg.from(repo.settings)
         val kind = when {
             h < 100 -> "wide"
@@ -231,7 +237,7 @@ object WidgetArt {
             if (blocks.size == 1) return block(blocks[0], r)
             val compact = { b: String -> b == "ring" || b == "countdown" }
             val gap = 14f
-            val side = min(r.height(), r.width() * 0.42f)
+            val side = min(r.height(), r.width() * 0.38f)
             val (lw, rw) = when {
                 compact(blocks[0]) && !compact(blocks[1]) -> side to r.width() - side - gap
                 !compact(blocks[0]) && compact(blocks[1]) -> r.width() - side - gap to side
@@ -248,19 +254,30 @@ object WidgetArt {
         }
 
         fun lesson(r: RectF) {
-            val big = min(22f, maxOf(14f, r.height() * 0.19f))
-            val lab = paint(11f, p.accent, true, p.mono)
-            val subP = paint(big, p.text, true, p.mono)
-            val meta = paint(12f, p.muted, mono = true)
+            // текст растёт вместе с местом, чтобы слева не оставалось пусто
+            val k = (r.height() / 110f).coerceIn(1f, 1.35f)
+            val lab = paint(11f * k, p.accent, true, p.mono)
+            val meta = paint(12f * k, p.muted, mono = true)
             val label = if (st.now) "СЕЙЧАС" else if (l.isBreak) "ДАЛЬШЕ" else "${info.dayLabel(l.date).uppercase()} · ${l.startText}"
-            val sl = layout(if (p.mono) subj(l).uppercase() else subj(l), r.width(), subP, if (r.height() > 90) 2 else 1)
             val extra = if (l.changed) "замена" else ""
-            val hTot = lineH(lab) + 6 + sl.height + 6 + lineH(meta) + if (extra.isNotEmpty()) lineH(meta) + 2 else 0f
+            val lines = if (r.height() > 90) 2 else 1
+            val rest = lineH(lab) + 12 + lineH(meta) + if (extra.isNotEmpty()) lineH(meta) + 2 else 0f
+            val name = if (p.mono) subj(l).uppercase() else subj(l)
+            var size = min(34f, maxOf(14f, (r.height() - rest) / lines * 0.82f))
+            var sl: StaticLayout
+            while (true) {
+                sl = layout(name, r.width(), paint(size, p.text, true, p.mono), lines)
+                val cut = sl.lineCount > 0 && sl.getEllipsisCount(sl.lineCount - 1) > 0 ||
+                    (0 until sl.lineCount - 1).any { i -> sl.getLineEnd(i).let { e -> e in 1 until name.length && name[e - 1] !in " -/" && name[e] != ' ' } }
+                if ((!cut && rest + sl.height <= r.height()) || size <= 14f) break
+                size -= 1f
+            }
+            val hTot = rest + sl.height
             var y = r.top + maxOf(0f, (r.height() - hTot) / 2)
             y += line(c, label, r.left, y, r.width(), lab) + 6
             draw(c, sl, r.left, y); y += sl.height + 6
             y += line(c, timeRoom(l), r.left, y, r.width(), meta) + 2
-            if (extra.isNotEmpty()) line(c, extra, r.left, y, r.width(), paint(12f, p.red, true))
+            if (extra.isNotEmpty()) line(c, extra, r.left, y, r.width(), paint(12f * k, p.red, true))
         }
 
         fun ring(r: RectF) {
@@ -305,19 +322,47 @@ object WidgetArt {
 
         fun countdown(r: RectF) {
             val target = if (st.now) l.end else l.start
-            val m = minsTo(target)
-            val lab = paint(12f, p.muted, mono = p.mono)
-            val txt = if (m >= 60) "${m / 60}:${"%02d".format(m % 60)}" else "$m"
-            val unit = if (m >= 60) "ч" else "мин"
-            val size = min(r.height() * 0.42f, r.width() * if (txt.length > 3) 0.3f else 0.42f)
-            val big = paint(size, p.text, true, true)
-            val up = paint(maxOf(11f, size * 0.32f), p.muted, true, p.mono)
+            // справа — кнопка с колокольчиком, как на макете «До звонка»
+            val bell = if (r.width() > 200) min(r.height() * 0.62f, 58f) else 0f
+            val tr = RectF(r.left, r.top, r.right - if (bell > 0) bell + 12 else 0f, r.bottom)
+            if (bell > 0) {
+                val br = RectF(r.right - bell, r.centerY() - bell / 2, r.right, r.centerY() + bell / 2)
+                fill.color = p.cell; c.drawRoundRect(br, bell * 0.3f, bell * 0.3f, fill)
+                c.drawRoundRect(br, bell * 0.3f, bell * 0.3f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f; color = p.track })
+                bellIcon(br.centerX(), br.centerY(), bell * 0.46f, p.muted)
+            }
+            val lab = paint(min(15f, maxOf(12f, r.height() * 0.11f)), p.muted, mono = p.mono)
+            val size = min(r.height() * 0.5f, tr.width() * 0.3f).coerceAtLeast(18f)
+            val big = paint(size, p.text, true, p.mono)
+            big.fontFeatureSettings = "tnum"
             val hTot = lineH(lab) + lineH(big)
             var y = r.top + (r.height() - hTot) / 2
-            y += line(c, if (st.now) "До звонка" else "До урока", r.left, y, r.width(), lab)
-            val tw = big.measureText(txt)
-            c.drawText(txt, r.left, y - big.fontMetrics.ascent, big)
-            c.drawText(" $unit", r.left + tw, y - big.fontMetrics.ascent, up)
+            y += line(c, if (st.now) "До звонка" else "До урока", tr.left, y, tr.width(), lab)
+            if (android.os.Build.VERSION.SDK_INT >= 31 && target > now) {
+                // мм:сс тикает сам — Chronometer поверх картинки
+                timer = Timer(tr.left, y, size, p.text, target, p.mono)
+            } else {
+                val m = minsTo(target)
+                val txt = if (m >= 60) "${m / 60}:${"%02d".format(m % 60)}" else "$m"
+                val up = paint(maxOf(11f, size * 0.32f), p.muted, true, p.mono)
+                val tw = big.measureText(txt)
+                c.drawText(txt, tr.left, y - big.fontMetrics.ascent, big)
+                c.drawText(if (m >= 60) " ч" else " мин", tr.left + tw, y - big.fontMetrics.ascent, up)
+            }
+        }
+
+        fun bellIcon(cx: Float, cy: Float, size: Float, color: Int) {
+            val u = size / 24f
+            val sp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.8f * u; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; this.color = color }
+            val x = cx - 12 * u; val y = cy - 12 * u
+            val path = Path().apply {
+                moveTo(x + 6 * u, y + 16 * u); lineTo(x + 6 * u, y + 11 * u)
+                arcTo(RectF(x + 6 * u, y + 5 * u, x + 18 * u, y + 17 * u), 180f, 180f)
+                lineTo(x + 18 * u, y + 16 * u); lineTo(x + 19.5f * u, y + 18 * u); lineTo(x + 4.5f * u, y + 18 * u); close()
+            }
+            c.drawPath(path, sp)
+            c.drawArc(RectF(x + 10 * u, y + 18 * u, x + 14 * u, y + 22 * u), 0f, 180f, false, sp)
+            c.drawLine(x + 12 * u, y + 3 * u, x + 12 * u, y + 5 * u, sp)
         }
 
         fun small(r: RectF) {

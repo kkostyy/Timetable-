@@ -227,11 +227,11 @@ struct WidgetBody: View {
 
     @ViewBuilder func top(_ st: LessonState, _ s: CGSize) -> some View {
         let bs = [cfg.tl, cfg.tr].filter { $0 != "none" }
-        let side = min(s.height, s.width * 0.42)
+        let side = min(s.height, s.width * 0.38)
         if bs.isEmpty {
             lesson(st, s.height)
         } else if bs.count == 1 {
-            block(bs[0], st, s.height, side: side).frame(maxWidth: .infinity, maxHeight: .infinity)
+            block(bs[0], st, s.height, side: side, wide: s.width > 200).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if isCompact(bs[0]) && isCompact(bs[1]) {
             let half = min(s.height, (s.width - 14) / 2)
             HStack(spacing: 14) {
@@ -252,10 +252,10 @@ struct WidgetBody: View {
         }
     }
 
-    @ViewBuilder func block(_ b: String, _ st: LessonState, _ h: CGFloat, side: CGFloat) -> some View {
+    @ViewBuilder func block(_ b: String, _ st: LessonState, _ h: CGFloat, side: CGFloat, wide: Bool = false) -> some View {
         switch b {
         case "ring": ring(st, side)
-        case "countdown": countdown(st, h)
+        case "countdown": countdown(st, h, wide: wide)
         default: lesson(st, h)
         }
     }
@@ -263,12 +263,16 @@ struct WidgetBody: View {
     func lesson(_ st: LessonState, _ h: CGFloat) -> some View {
         let l = st.lesson
         let label = st.now ? "СЕЙЧАС" : l.isBreak ? "ДАЛЬШЕ" : "\(EduPage.dayLabel(l.date, now: now).uppercased()) · \(l.startText)"
-        let big = min(22, max(14, h * 0.19))
+        // текст растёт вместе с местом, чтобы слева не оставалось пусто
+        let k = min(1.35, max(1, h / 110))
+        let lines = h > 90 ? 2 : 1
+        let rest = 11 * k * 1.3 + 12 + 12 * k * 1.3 + (l.changed ? 12 * k * 1.3 : 0)
+        let big = min(34, max(14, (h - rest) / CGFloat(lines) * 0.82))
         return VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(f(11, .bold)).foregroundColor(p.accent).lineLimit(1)
-            Text(up(subj(l))).font(f(big, .bold)).foregroundColor(p.text).lineLimit(h > 90 ? 2 : 1).minimumScaleFactor(0.75)
-            Text(timeRoom(l)).font(f(12, mono: true)).foregroundColor(p.muted).lineLimit(1)
-            if l.changed { Text("замена").font(f(12, .bold)).foregroundColor(p.red) }
+            Text(label).font(f(11 * k, .bold)).foregroundColor(p.accent).lineLimit(1)
+            Text(up(subj(l))).font(f(big, .bold)).foregroundColor(p.text).lineLimit(lines).minimumScaleFactor(0.45)
+            Text(timeRoom(l)).font(f(12 * k, mono: true)).foregroundColor(p.muted).lineLimit(1)
+            if l.changed { Text("замена").font(f(12 * k, .bold)).foregroundColor(p.red) }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -301,20 +305,30 @@ struct WidgetBody: View {
         }.frame(width: side, height: side)
     }
 
-    @ViewBuilder func countdown(_ st: LessonState, _ h: CGFloat) -> some View {
+    @ViewBuilder func countdown(_ st: LessonState, _ h: CGFloat, wide: Bool = false) -> some View {
         let target = st.now ? st.lesson.end : st.lesson.start
-        let size = min(h * 0.42, 54)
-        VStack(alignment: .leading, spacing: 2) {
-            Text(st.now ? "До звонка" : "До урока").font(f(12)).foregroundColor(p.muted)
-            if target > now {
-                // Живой отсчёт мм:сс — тикает сам, без обновления виджета
-                Text(timerInterval: now...target, countsDown: true)
-                    .font(.system(size: size, weight: .bold, design: .monospaced)).foregroundColor(p.text)
-                    .lineLimit(1).minimumScaleFactor(0.5)
-            } else {
-                Text("0:00").font(.system(size: size, weight: .bold, design: .monospaced)).foregroundColor(p.text)
+        let size = max(18, min(h * 0.5, 58))
+        let bell = wide ? min(h * 0.62, 58) : 0
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(st.now ? "До звонка" : "До урока").font(f(min(15, max(12, h * 0.11)))).foregroundColor(p.muted)
+                if target > now {
+                    // Живой отсчёт мм:сс — тикает сам, без обновления виджета
+                    Text(timerInterval: now...target, countsDown: true)
+                        .font(.system(size: size, weight: .bold, design: p.mono ? .monospaced : .default).monospacedDigit())
+                        .foregroundColor(p.text).lineLimit(1).minimumScaleFactor(0.5)
+                } else {
+                    Text("0:00").font(.system(size: size, weight: .bold, design: p.mono ? .monospaced : .default)).foregroundColor(p.text)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            if bell > 0 {
+                ZStack {
+                    RoundedRectangle(cornerRadius: bell * 0.3).fill(p.cell)
+                    RoundedRectangle(cornerRadius: bell * 0.3).stroke(p.track, lineWidth: 1)
+                    Image(systemName: "bell").font(.system(size: bell * 0.4, weight: .regular)).foregroundColor(p.muted)
+                }.frame(width: bell, height: bell)
             }
-        }.frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     @ViewBuilder func small(_ st: LessonState, _ s: CGSize) -> some View {

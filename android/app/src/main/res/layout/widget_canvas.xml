@@ -9,4 +9,15 @@
         android:layout_height="match_parent"
         android:scaleType="fitXY"
         android:importantForAccessibility="no" />
+    <!-- Живой отсчёт «До звонка» (мм:сс), ставится поверх картинки -->
+    <Chronometer
+        android:id="@+id/cd"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:includeFontPadding="false"
+        android:fontFamily="sans-serif"
+        android:textStyle="bold"
+        android:fontFeatureSettings="tnum"
+        android:visibility="gone" />
 </FrameLayout>

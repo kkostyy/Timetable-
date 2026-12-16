@@ -5,7 +5,7 @@ import {
 } from "./core.js";
 import { PRESETS, resolveTheme, applyTheme, gradOf } from "./theme.js";
 import { t, setLang, translateDom, translateText } from "./i18n.js";
-import { widgetCfg, widgetHTML, sampleCtx, W_STYLES, W_TOPS, W_TABLES } from "./widget.js";
+import { widgetCfg, widgetHTML, sampleCtx, fitWidgets, W_STYLES, W_TOPS, W_TABLES } from "./widget.js";
 
 const CHECK_MIN = 30;
 const $ = (s, r = document) => r.querySelector(s);
@@ -1191,6 +1191,7 @@ function fillWidget() {
     box.innerHTML = lists[k].map(([v, name]) => `<button class="wg-opt${cfg[k] === v ? " on" : ""}" data-wv="${v}" aria-pressed="${cfg[k] === v}">
       <span class="wg-thumb ${kind}">${widgetHTML({ ...cfg, [k]: v }, c, kind, photo)}</span><span class="wg-name">${t(name)}</span></button>`).join("");
   });
+  fitWidgets(el);
 }
 $("#wgBlock").addEventListener("click", (e) => {
   const sz = e.target.closest("#wgSize button");

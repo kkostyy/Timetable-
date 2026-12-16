@@ -7,7 +7,10 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
 import android.widget.RemoteViews
 
 /**
@@ -53,6 +56,19 @@ class LessonWidget : AppWidgetProvider() {
             val repo = Repo(ctx)
             val v = RemoteViews(ctx.packageName, R.layout.widget_canvas)
             v.setImageViewBitmap(R.id.img, WidgetArt.render(ctx, repo, info(ctx, repo), w.toFloat(), h.toFloat()))
+            val t = WidgetArt.timer
+            if (t != null && Build.VERSION.SDK_INT >= 31) {
+                val dip = android.util.TypedValue.COMPLEX_UNIT_DIP
+                v.setViewVisibility(R.id.cd, View.VISIBLE)
+                v.setViewLayoutMargin(R.id.cd, RemoteViews.MARGIN_LEFT, t.x, dip)
+                v.setViewLayoutMargin(R.id.cd, RemoteViews.MARGIN_TOP, t.y, dip)
+                v.setTextViewTextSize(R.id.cd, dip, t.size)
+                v.setTextColor(R.id.cd, t.color)
+                v.setChronometer(R.id.cd, SystemClock.elapsedRealtime() + (t.target - System.currentTimeMillis()), null, true)
+                v.setChronometerCountDown(R.id.cd, true)
+            } else {
+                v.setViewVisibility(R.id.cd, View.GONE)
+            }
             v.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(
                 ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             ))

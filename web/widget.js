@@ -58,30 +58,39 @@ function ring(c, size) {
     <div><b style="font-size:${size * (String(num).length > 3 ? 0.2 : 0.27)}px">${num}</b><small style="font-size:${Math.max(9, size * 0.09)}px">${cap}</small></div></div>`;
 }
 
-function countdown(c, h) {
+const BELL = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/><path d="M12 3v2"/></svg>`;
+
+function countdown(c, h, w = 0) {
   const { st, now } = c; const l = st.lesson;
-  const m = minsTo(st.mode === "now" ? l.end : l.start, now);
-  const txt = m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}` : String(m);
-  const size = Math.min(h * 0.42, 54);
-  return `<div class="wg-cd"><small>${st.mode === "now" ? "До звонка" : "До урока"}</small><b style="font-size:${size}px">${txt}<i style="font-size:${Math.max(11, size * 0.32)}px"> ${m >= 60 ? "ч" : "мин"}</i></b></div>`;
+  const sec = Math.max(0, Math.round(((st.mode === "now" ? l.end : l.start) - now) / 1000));
+  const p2 = (n) => String(n).padStart(2, "0");
+  const txt = sec >= 3600 ? `${Math.floor(sec / 3600)}:${p2(Math.floor(sec / 60) % 60)}:${p2(sec % 60)}` : `${Math.floor(sec / 60)}:${p2(sec % 60)}`;
+  const bell = w > 200 ? Math.min(h * 0.62, 58) : 0;
+  const size = Math.max(18, Math.min(h * 0.5, (w - (bell ? bell + 12 : 0)) * 0.3 || h * 0.42));
+  return `<div class="wg-cd"><div><small style="font-size:${Math.min(15, Math.max(12, h * 0.11))}px">${st.mode === "now" ? "До звонка" : "До урока"}</small><b style="font-size:${size}px">${txt}</b></div>${bell ? `<span class="wg-bellbtn" style="width:${bell}px;height:${bell}px;border-radius:${bell * 0.3}px">${BELL}</span>` : ""}</div>`;
 }
 
 function lesson(c, h) {
   const { st } = c; const l = st.lesson;
   const label = st.mode === "now" ? "СЕЙЧАС" : `${c.dayLabel(l).toUpperCase()} · ${l.startText}`;
-  const big = Math.min(22, Math.max(14, h * 0.19));
-  return `<div class="wg-les"><small class="acc">${label}</small><b style="font-size:${big}px;-webkit-line-clamp:${h > 90 ? 2 : 1}">${subj(l)}</b>
-    <span class="mono">${timeRoom(l)}</span>${l.changed ? `<span class="red">замена</span>` : ""}</div>`;
+  // текст растёт вместе с местом, чтобы слева не оставалось пусто
+  const k = Math.min(1.35, Math.max(1, h / 110));
+  const lines = h > 90 ? 2 : 1;
+  const rest = 11 * k * 1.3 + 12 + 12 * k * 1.3 + (l.changed ? 12 * k * 1.3 : 0);
+  const big = Math.min(34, Math.max(14, ((h - rest) / lines) * 0.82));
+  return `<div class="wg-les"><small class="acc" style="font-size:${11 * k}px">${label}</small><b class="fit" data-max="${big}" style="font-size:${big}px;-webkit-line-clamp:${lines}">${subj(l)}</b>
+    <span class="mono" style="font-size:${12 * k}px">${timeRoom(l)}</span>${l.changed ? `<span class="red" style="font-size:${12 * k}px">замена</span>` : ""}</div>`;
 }
 
-const block = (c, b, h, side) => (b === "ring" ? ring(c, side) : b === "countdown" ? countdown(c, h) : lesson(c, h));
+const block = (c, b, h, side, w) => (b === "ring" ? ring(c, side) : b === "countdown" ? countdown(c, h, w) : lesson(c, h));
 
 export function topHTML(c, cfg, w, h) {
   const bs = [cfg.tl, cfg.tr].filter((b) => b !== "none");
   if (!bs.length) bs.push("lesson");
   const compact = (b) => b === "ring" || b === "countdown";
-  const side = Math.min(h, w * 0.42);
-  return `<div class="wg-top" style="height:${h}px">${bs.map((b) => `<div class="${compact(b) && bs.length > 1 && !bs.every(compact) ? "cmp" : "grow"}" style="${compact(b) && bs.length > 1 && !bs.every(compact) ? `width:${side}px` : ""}">${block(c, b, h, Math.min(side, bs.every(compact) && bs.length > 1 ? (w - 14) / 2 : side))}</div>`).join("")}</div>`;
+  const side = Math.min(h, w * 0.38);
+  const bw = (b) => (bs.length > 1 ? (compact(b) && !bs.every(compact) ? side : bs.every(compact) ? (w - 14) / 2 : w - side - 14) : w);
+  return `<div class="wg-top" style="height:${h}px">${bs.map((b) => `<div class="${compact(b) && bs.length > 1 && !bs.every(compact) ? "cmp" : "grow"}" style="${compact(b) && bs.length > 1 && !bs.every(compact) ? `width:${side}px` : ""}">${block(c, b, h, Math.min(side, bs.every(compact) && bs.length > 1 ? (w - 14) / 2 : side), bw(b))}</div>`).join("")}</div>`;
 }
 
 const cell = (title, sub, o = {}) => `<div class="wg-cell${o.dim ? " dim" : ""}">${o.label ? `<small class="lab">${o.label}</small>` : ""}<b class="${o.mono ? "mono" : ""}">${title}</b>${sub ? `<span class="mono${o.red ? " red" : ""}">${sub}</span>` : ""}</div>`;
@@ -149,7 +158,7 @@ export function widgetHTML(cfg, c, kind = "large", photo = null) {
   if (kind === "small") {
     const b = [cfg.tr, cfg.tl].find((x) => x === "ring" || x === "countdown");
     const l = c.st.lesson;
-    inner = b ? `<div class="wg-small wg-s-${b}">${b === "ring" ? ring(c, ih - 40) : countdown(c, ih - 40)}<b>${subj(l)}</b><span class="mono">${esc(l.room || l.startText)}</span></div>` : lesson(c, ih);
+    inner = b ? `<div class="wg-small wg-s-${b}">${b === "ring" ? ring(c, ih - 40) : countdown(c, ih - 40, iw)}<b>${subj(l)}</b><span class="mono">${esc(l.room || l.startText)}</span></div>` : lesson(c, ih);
   } else if (kind === "medium") {
     inner = cfg.tl === "none" && cfg.tr === "none" && cfg.table !== "none" ? tableHTML(c, cfg, iw, ih) : topHTML(c, cfg, iw, ih);
   } else if (cfg.tl === "none" && cfg.tr === "none") {
@@ -162,4 +171,12 @@ export function widgetHTML(cfg, c, kind = "large", photo = null) {
   }
   const bg = photo ? ` style="background-image:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.55)),url(${photo})"` : "";
   return `<div class="wg wg-${cfg.style}${photo ? " wg-photo" : ""}" style="width:${W}px;height:${H}px"${bg}><div class="wg-in">${inner}</div></div>`;
+}
+
+/** Уменьшает крупное название урока, если оно не влезает в две строки. */
+export function fitWidgets(root) {
+  root.querySelectorAll(".wg-les b.fit").forEach((b) => {
+    let s = parseFloat(b.dataset.max);
+    while (s > 14 && (b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1)) { s -= 1; b.style.fontSize = s + "px"; }
+  });
 }
