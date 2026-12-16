@@ -64,7 +64,7 @@
   const seen = new Set();
   // Одна и та же запись приходит из нескольких адресов — сравниваем по сути, а не по всем полям
   const keyOf = {
-    grades: (r) => [r.date, r.subject, r.grade].join("|"),
+    grades: (r) => (r.eid ? "e" + r.eid + "|" + r.grade + "|" + r.src : [r.date, r.subject, r.grade].join("|")),
     absences: (r) => [r.date, r.subject, r.kind, r.nr || ""].join("|"),
     lessons: (r) => [r.date, r.subject, r.nr || ""].join("|"),
     tasks: (r) => [r.date, r.subject, r.text].join("|"),
@@ -104,9 +104,11 @@
     const m = /_([A-Z]+)$/.exec(code || "");
     return m && TYPES[m[1]] ? TYPES[m[1]] : "";
   };
-  const walk = (o, ctx, depth) => {
+  // eid — номер записи журнала: у одной записи одна оценка (последняя, после исправления)
+  const walk = (o, ctx, depth, eid) => {
     if (!o || typeof o !== "object" || depth > 7) return;
-    if (Array.isArray(o)) { o.forEach((x) => walk(x, ctx, depth + 1)); return; }
+    if (Array.isArray(o)) { o.forEach((x) => walk(x, ctx, depth + 1, eid)); return; }
+    eid = o.entryId || o.journalEntryId || (o.entryType && o.id) || eid || null;
     let subj = forced || subjOf(o, ctx);
     const g = o.grade || o.gradeCode || o.outcomeGrade;
     if (g && gradeOf(g)) {
@@ -114,7 +116,7 @@
       const str = (x) => (typeof x === "string" ? x : "");
       let text = [str(o.entryNameEt), str(o.content) || str(o.addInfo)].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(" — ").slice(0, 200);
       if (!subj && o.nameEt) subj = o.nameEt; else if (o.nameEt && o.nameEt !== subj && !text) text = String(o.nameEt).slice(0, 160);
-      add("grades", { date: dateOf(o), subject: subj, grade: gradeOf(g), type: typeName(o), text });
+      add("grades", { date: dateOf(o), subject: subj, grade: gradeOf(g), type: typeName(o), text, eid: eid ? String(eid) : null, ins: String(o.gradeInserted || o.changed || o.inserted || ""), src: inJournal ? 1 : 0 });
     }
     const a = o.absence || o.absenceCode || (typeof o.code === "string" && /PUUDUMINE/.test(o.code) ? o.code : null);
     const k = absKind(a && (a.code || a));
@@ -128,7 +130,8 @@
       const v = o[key];
       // код оценки/пропуска уже учтён выше — не считать его ещё раз (но вложенные списки внутри смотрим)
       if (LEAF.has(key) && v && typeof v === "object" && !Object.values(v).some((x) => x && typeof x === "object")) continue;
-      if (v && typeof v === "object") walk(v, subj || ctx, depth + 1);
+      if (/^(old|previous)|histor|archiv/i.test(key)) continue; // старые (исправленные) оценки не нужны
+      if (v && typeof v === "object") walk(v, subj || ctx, depth + 1, eid);
     }
   };
   // Только структура ответа (имена полей), без значений — для диагностики
@@ -302,6 +305,21 @@
       schema["seen " + u.replace(/\d{3,}/g, "{id}").replace(/=[^&]*/g, "=")] = shape(v, 0);
       walk(v, "", 0);
     }
+    // исправленные оценки: у записи журнала оставляем только последнюю выставленную
+    const byE = {};
+    const rest = [];
+    for (const g of out.grades) {
+      if (!g.eid) { rest.push(g); continue; }
+      const o = byE[g.eid];
+      if (!o) { byE[g.eid] = g; continue; }
+      const newer = g.ins && o.ins ? g.ins > o.ins : g.src > o.src; // по времени выставления, иначе — журнал предмета
+      const win = newer ? g : o, lose = newer ? o : g;
+      if (!win.subject) win.subject = lose.subject;
+      if (!win.text || (lose.text && lose.text.length > win.text.length)) win.text = lose.text;
+      if (!win.type) win.type = lose.type;
+      byE[g.eid] = win;
+    }
+    out.grades = rest.concat(Object.values(byE)).map(({ src, ...g }) => g);
     const byDate = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
     const thisYear = (x) => !x.date || x.date >= yStart; // весь текущий учебный год
     send({
