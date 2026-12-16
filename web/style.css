@@ -710,3 +710,21 @@ button:active, .pill:active, .act:active, .chip:active, .dtile:active, .rbtn:act
 :root[data-glow="off"] .ring .pr, :root[data-glow="off"] .tabbar button.on::after { filter: none; box-shadow: none; }
 :root[data-glow="always"] .act.accent::after, :root[data-glow="always"] .sq.accent::after { opacity: 1; animation: edgeSpin 2.4s linear infinite; }
 @media (prefers-reduced-motion: reduce) { :root[data-glow="always"] .act.accent::after { animation: none; } }
+
+/* ---------- Стипендия ---------- */
+.stip { cursor: pointer; }
+.stip .block-h { align-items: center; }
+.stip .stip-v { margin-left: auto; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.06); color: var(--t2); }
+.stip.ok .stip-v { background: rgba(76,195,138,.14); color: #4cc38a; }
+.stip.bad .stip-v { background: rgba(255,95,87,.12); color: #ff8b85; }
+.srow { display: grid; gap: 7px; padding: 10px 0; }
+.srow + .srow { border-top: 1px solid rgba(255,255,255,.06); }
+.srow .sl { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.srow .sl span { color: var(--t2); font-size: 14px; }
+.srow .sl b { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 18px; font-weight: 600; color: var(--t1); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.srow .sl b small { font-family: Inter, system-ui, sans-serif; font-size: 11px; font-weight: 500; color: var(--t3); }
+.srow .note { margin: 0; }
+.sbar { display: block; height: 6px; border-radius: 99px; background: rgba(255,255,255,.07); overflow: hidden; }
+.sbar > i { display: block; height: 100%; border-radius: inherit; background: var(--grad); transition: width .6s cubic-bezier(.32,.72,0,1); }
+.sbar.bad > i { background: linear-gradient(90deg, #ff8b85, #ff5f57); }
+.tlist li > span.lowv { color: #ff8b85; }

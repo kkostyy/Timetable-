@@ -280,6 +280,50 @@ const usesTahvel = () => diaryFor().includes("tahvel");
 const ABS = { late: "Опоздание", unexcused: "Без причины", excused: "По уважительной", absent: "Пропуск" };
 const shortDate = (ds) => { if (!/^\d{4}-\d\d-\d\d$/.test(ds)) return ds || ""; const d = atTime(ds, "00:00"); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 
+// ---------- Допуск к стипендии: средний балл ≥ 3,7 и прогулов меньше 25 % ----------
+const STIP = { avg: 3.7, miss: 25 };
+const yearStartOf = (now) => (now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1) + "-09-01";
+const numGrades = (list) => list.map((g) => Number(String(g.grade).replace(",", "."))).filter((x) => x >= 1 && x <= 5);
+// Сколько уроков прошло с 1 сентября: из журналов Tahvel, а если их нет — примерно по обычному расписанию
+function lessonsSoFar(d, now) {
+  if (d && d.lessons > 0) return { n: d.lessons, exact: true };
+  if (!base || !settings.classId) return { n: 0, exact: false };
+  const from = (d && d.yearStart) || yearStartOf(now), to = ymd(now);
+  let n = 0;
+  for (let m = mondayOf(atTime(from, "12:00")); ymd(m) <= to; m = addDays(m, 7)) {
+    n += buildLessons(base, settings.classId, settings, regularItems(base, settings.classId, m), dict)
+      .filter((l) => !l.isBreak && !l.removed && l.date >= from && l.date <= to).length;
+  }
+  return { n, exact: false };
+}
+function stipendState(d, now) {
+  const nums = numGrades(d.grades);
+  const avg = nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
+  const skip = d.absences.filter((a) => a.kind === "unexcused" || a.kind === "absent").reduce((a, x) => a + (Number(x.lessons) || 1), 0);
+  const tot = lessonsSoFar(d, now);
+  const pct = tot.n ? (skip / tot.n) * 100 : null;
+  const avgOk = avg !== null && avg >= STIP.avg - 1e-9;
+  const missOk = pct !== null && pct < STIP.miss;
+  return { avg, nGrades: nums.length, skip, total: tot.n, exact: tot.exact, pct, avgOk, missOk, ok: avgOk && missOk };
+}
+const fmt1 = (x, k = 2) => x.toFixed(k).replace(/\.?0+$/, "").replace(".", ",");
+function stipendBlock(d, now) {
+  const s = stipendState(d, now);
+  const known = s.avg !== null && s.pct !== null;
+  const verdict = !known ? "Пока не посчитать" : s.ok ? "Проходишь" : "Пока не проходишь";
+  const bar = (v, max, good) => `<i class="sbar ${good ? "ok" : "bad"}"><i style="width:${Math.max(2, Math.min(100, (v / max) * 100)).toFixed(1)}%"></i></i>`;
+  const needAvg = s.avg !== null && !s.avgOk ? `<small class="note">До 3,7 не хватает ${fmt1(STIP.avg - s.avg)}</small>` : "";
+  const room = s.pct !== null && s.missOk ? Math.max(0, Math.ceil(s.total * STIP.miss / 100) - 1 - s.skip) : 0;
+  return `<section class="block stip ${known ? (s.ok ? "ok" : "bad") : ""}" data-go="dstip">
+    <div class="block-h">${ic("ui_star")}Стипендия<span class="stip-v">${verdict}</span></div>
+    <div class="srow"><div class="sl"><span>Средний балл</span><b>${s.avg !== null ? fmt1(s.avg) : "—"} <small>/ нужно ≥ 3,7</small></b></div>
+      ${s.avg !== null ? bar(s.avg - 1, 4, s.avgOk) : ""}${needAvg}</div>
+    <div class="srow"><div class="sl"><span>Прогулы</span><b>${s.pct !== null ? fmt1(s.pct, 1) + " %" : "—"} <small>/ нужно &lt; 25 %</small></b></div>
+      ${s.pct !== null ? bar(s.pct, STIP.miss, s.missOk) : ""}
+      <small class="note">${s.skip} ${s.total ? `/ ${s.exact ? "" : "≈"}${s.total} уроков` : "уроков"} без уважительной причины${s.pct !== null && s.missOk ? ` · можно ещё ${room}` : ""}</small></div>
+  </section>`;
+}
+
 function renderDiary(now) {
   const el = $("#view-diary");
   const d = tahvel;
@@ -308,6 +352,7 @@ function renderDiary(now) {
       <button class="dstat" data-go="dabs"><b>${miss}</b><span>Пропуски</span></button>
       <button class="dstat" data-go="dabs"><b>${late}</b><span>Опоздания</span></button>
     </div>
+    ${stipendBlock(d, now)}
     ${dSection("dtasks", "ui_list", "Задания", tasks.slice(0, 5).map(taskRow).join(""), tasks.length, "Заданий нет.")}
     ${dSection("dgrades", "ui_star", "Оценки", d.grades.slice(0, 5).map(gradeRow).join(""), d.grades.length, "Оценок нет.")}
     ${dSection("dabs", "ui_clock", "Пропуски и опоздания", d.absences.slice(0, 5).map(absRow).join(""), d.absences.length, "Пропусков нет.")}` : ""}
@@ -342,7 +387,7 @@ function renderDList(now) {
   const el = $("#view-dlist");
   const d = tahvel;
   const kind = view;
-  const T = { dtasks: "Задания", dgrades: "Оценки", dabs: "Пропуски и опоздания" }[kind];
+  const T = { dtasks: "Задания", dgrades: "Оценки", dabs: "Пропуски и опоздания", dstip: "Стипендия" }[kind];
   let body = "";
   if (!d) body = `<small class="note">Сначала обнови дневник.</small>`;
   else if (kind === "dtasks") {
@@ -352,6 +397,19 @@ function renderDList(now) {
     body = (next.length ? `<section class="block"><div class="block-h">${ic("ui_calendar")}Скоро</div><ul class="items">${next.map(taskRow).join("")}</ul></section>` : "")
       + (past.length ? `<section class="block"><div class="block-h">${ic("ui_list")}Раньше</div><ul class="items">${past.map(taskRow).join("")}</ul></section>` : "")
       || `<small class="note">Заданий нет.</small>`;
+  } else if (kind === "dstip") {
+    const s = stipendState(d, now);
+    const subs = [...new Set(d.grades.map((g) => g.subject).filter(Boolean))]
+      .map((x) => { const n = numGrades(d.grades.filter((g) => g.subject === x)); return [x, n.length ? n.reduce((a, b) => a + b, 0) / n.length : null]; })
+      .filter((x) => x[1] !== null).sort((a, b) => a[1] - b[1]);
+    const miss = {};
+    d.absences.filter((a) => a.kind === "unexcused" || a.kind === "absent").forEach((a) => { const k = a.subject || "—"; miss[k] = (miss[k] || 0) + (Number(a.lessons) || 1); });
+    const topMiss = Object.entries(miss).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    body = stipendBlock(d, now).replace(' data-go="dstip"', "") + `
+      <div class="dstats two"><div class="dstat"><b>${s.nGrades}</b><span>Оценок за год</span></div><div class="dstat"><b>${s.skip}</b><span>Прогулов за год</span></div></div>
+      ${subs.length ? `<section class="block"><div class="block-h">${ic("ui_filter")}Средний по предметам</div><ul class="tlist">${subs.map(([k, v]) => `<li><span class="t36">${ic(iconForSubj(k))}</span><b>${esc(subjTr(k))}</b><span class="${v < STIP.avg ? "lowv" : ""}">${fmt1(v)}</span></li>`).join("")}</ul></section>` : ""}
+      ${topMiss.length ? `<section class="block"><div class="block-h">${ic("ui_clock")}Прогулы по предметам</div><ul class="tlist">${topMiss.map(([k, n]) => `<li><span class="t36">${ic(iconForSubj(k))}</span><b>${esc(subjTr(k))}</b><span>${n}</span></li>`).join("")}</ul></section>` : ""}
+      <small class="note">Считается с ${esc(shortDate((d.yearStart) || yearStartOf(now)))}: все оценки и пропуски за учебный год из Tahvel. Средний — простое среднее всех оценок, прогулы — пропуски без уважительной причины, опоздания не считаются. ${s.exact ? "Число уроков взято из журналов Tahvel." : "Число уроков посчитано примерно по обычному расписанию, каникулы не вычтены, поэтому настоящий процент может быть выше."} Точные правила — у школы.</small>`;
   } else if (kind === "dgrades") {
     const subs = [...new Set(d.grades.map((g) => g.subject).filter(Boolean))].sort((a, b) => subjTr(a).localeCompare(subjTr(b)));
     const list = dFilter ? d.grades.filter((g) => g.subject === dFilter) : d.grades;
@@ -918,7 +976,7 @@ function go(v) {
   if (!settings.classId && ["week", "changes", "regular"].includes(v)) v = "profile";
   view = v;
   if (v === "dgrades" && view !== "dgrades") dFilter = "";
-  store.set("view", v === "settings" || v === "profile" ? "home" : ["dtasks", "dgrades", "dabs"].includes(v) ? "diary" : v);
+  store.set("view", v === "settings" || v === "profile" ? "home" : ["dtasks", "dgrades", "dabs", "dstip"].includes(v) ? "diary" : v);
   if (v === "settings" || v === "profile") openSettings();
   if (v === "changes" && changesScope === "school") loadSchoolChanges(false);
   render();
@@ -939,7 +997,7 @@ document.addEventListener("click", (e) => {
 
 function render() {
   const now = new Date();
-  const vv = ["dtasks", "dgrades", "dabs"].includes(view) ? "dlist" : view;
+  const vv = ["dtasks", "dgrades", "dabs", "dstip"].includes(view) ? "dlist" : view;
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.dataset.view !== vv));
   document.querySelectorAll("#tabbar [data-go]").forEach((b) => b.classList.toggle("on", b.dataset.go === view));
   const today = ymd(now);
@@ -947,7 +1005,7 @@ function render() {
   $("#changesDot").hidden = !hasChanges;
   if (view === "home") renderHome(now);
   else if (view === "diary") renderDiary(now);
-  else if (["dtasks", "dgrades", "dabs"].includes(view)) renderDList(now);
+  else if (["dtasks", "dgrades", "dabs", "dstip"].includes(view)) renderDList(now);
   else if (!base || !settings.classId) { /* настройки */ }
   else if (view === "week") renderWeek(now);
   else if (view === "changes") renderChanges(now);

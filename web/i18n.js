@@ -189,6 +189,16 @@ const PHRASES = [
   ["Свечение акцента", "Aktsendi kuma", "Accent glow"], ["Выключено", "Väljas", "Off"], ["При наведении", "Hõljutamisel", "On hover"], ["Всегда", "Alati", "Always"],
   ["дня", "päeva", "days"], ["дней", "päeva", "days"],
   ["Цвет 1", "Värv 1", "Colour 1"], ["Расписание обновлено", "Tunniplaan uuendatud", "Timetable updated"], ["Выходной", "Vaba päev", "Day off"], ["Сегодня звонков нет", "Täna kellasid pole", "No bells today"], ["Цвет 2", "Värv 2", "Colour 2"],
+  ["Стипендия", "Stipendium", "Scholarship"], ["Пока не проходишь", "Praegu ei kvalifitseeru", "Not eligible yet"], ["Проходишь", "Kvalifitseerud", "Eligible"],
+  ["Пока не посчитать", "Veel ei saa arvutada", "Can't calculate yet"], ["Прогулы по предметам", "Põhjuseta puudumised ainete kaupa", "Unexcused absences by subject"],
+  ["Средний по предметам", "Keskmine ainete kaupa", "Average by subject"], ["Оценок за год", "Hindeid aastas", "Grades this year"], ["Прогулов за год", "Põhjuseta puudumisi aastas", "Unexcused this year"],
+  ["Прогулы", "Põhjuseta puudumised", "Unexcused absences"], ["нужно", "vaja", "need"], ["До 3,7 не хватает", "3,7-ni puudu", "Short of 3.7 by"],
+  ["без уважительной причины", "põhjuseta", "unexcused"], ["можно ещё", "veel lubatud", "still allowed"], ["уроков", "tundi", "lessons"],
+  ["Считается с", "Arvestatakse alates", "Counted from"], ["все оценки и пропуски за учебный год из Tahvel.", "kõik õppeaasta hinded ja puudumised Tahvelist.", "all grades and absences of the school year from Tahvel."],
+  ["Средний — простое среднее всех оценок, прогулы — пропуски без уважительной причины, опоздания не считаются.", "Keskmine on kõigi hinnete lihtne keskmine, arvesse lähevad põhjuseta puudumised, hilinemised mitte.", "Average is the plain mean of all grades; only unexcused absences count, lateness doesn't."],
+  ["Число уроков взято из журналов Tahvel.", "Tundide arv on võetud Tahveli päevikutest.", "Lesson count comes from Tahvel journals."],
+  ["Число уроков посчитано примерно по обычному расписанию, каникулы не вычтены, поэтому настоящий процент может быть выше.", "Tundide arv on hinnanguline tavalise tunniplaani järgi, vaheaegu pole maha arvatud, seega tegelik protsent võib olla suurem.", "Lesson count is estimated from the regular timetable without holidays, so the real percentage may be higher."],
+  ["Точные правила — у школы.", "Täpsed reeglid on koolil.", "Your school has the exact rules."],
 ];
 const ESC = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const RULES = { et: [], en: [] };

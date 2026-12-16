@@ -60,14 +60,37 @@
     if (/_P$|PÕHJUSETA/.test(s)) return "unexcused";
     return /PUUD/.test(s) ? "absent" : "";
   };
-  const out = { grades: [], absences: [], tasks: [] };
+  const out = { grades: [], absences: [], tasks: [], lessons: [] };
   const seen = new Set();
+  // Одна и та же запись приходит из нескольких адресов — сравниваем по сути, а не по всем полям
+  const keyOf = {
+    grades: (r) => [r.date, r.subject, r.grade, r.type].join("|"),
+    absences: (r) => [r.date, r.subject, r.kind, r.nr || ""].join("|"),
+    lessons: (r) => [r.date, r.subject, r.nr || ""].join("|"),
+    tasks: (r) => [r.date, r.subject, r.text].join("|"),
+  };
+  let kept = {};
   const add = (list, rec) => {
-    const k = list + JSON.stringify(rec);
-    if (seen.has(k)) return;
+    let k = list + keyOf[list](rec);
+    // пропуск: в одном ответе есть номер урока, в другом нет — это одна запись; разные номера — разные уроки
+    if (list === "absences" || list === "lessons") {
+      const base = list + [rec.date, rec.subject, rec.kind || ""].join("|");
+      const prev = kept[base];
+      if (!prev || !prev.nr || !rec.nr || prev.nr === rec.nr) k = base;
+      else k = base + "#" + rec.nr;
+    }
+    if (seen.has(k)) {
+      const old = kept[k];
+      if (old && !old.text && rec.text) old.text = rec.text;
+      if (old && rec.lessons > (old.lessons || 0)) old.lessons = rec.lessons;
+      if (old && rec.n > (old.n || 0)) old.n = rec.n;
+      return;
+    }
     seen.add(k);
+    kept[k] = rec;
     out[list].push(rec);
   };
+  const LEAF = new Set(["grade", "gradeCode", "outcomeGrade", "absence", "absenceCode", "entryType", "journal", "subject", "curriculumModule"]);
   const walk = (o, ctx, depth) => {
     if (!o || typeof o !== "object" || depth > 7) return;
     if (Array.isArray(o)) { o.forEach((x) => walk(x, ctx, depth + 1)); return; }
@@ -78,11 +101,16 @@
     }
     const a = o.absence || o.absenceCode || (typeof o.code === "string" && /PUUDUMINE/.test(o.code) ? o.code : null);
     const k = absKind(a && (a.code || a));
-    if (k) add("absences", { date: dateOf(o), subject: subj, kind: k, lessons: o.lessons || o.lessonNr || null });
+    if (k) add("absences", { date: dateOf(o), subject: subj, kind: k, lessons: Number(o.lessons) || 1, nr: o.startLessonNr || o.lessonNr || null });
+    // урок в журнале (запись типа «tund», SISSEKANNE_T) — для процента пропусков
+    const et = o.entryType && (o.entryType.code || o.entryType);
+    if (typeof et === "string" && /_T$/.test(et) && dateOf(o)) add("lessons", { date: dateOf(o), subject: subj, n: Number(o.lessons) || 1, nr: o.startLessonNr || null });
     const task = o.taskContent || o.homework || o.homeworkContent || (o.entryType && /TOOLIIK_K|ylesan/i.test(JSON.stringify(o.entryType)) ? o.content : null);
     if (task && typeof task === "string") add("tasks", { date: String(o.homeworkDuedate || o.dueDate || o.deadline || o.taskDate || dateOf(o)).slice(0, 10), subject: subj, text: task.slice(0, 600) });
     for (const key of Object.keys(o)) {
       const v = o[key];
+      // код оценки/пропуска уже учтён выше — не считать его ещё раз (но вложенные списки внутри смотрим)
+      if (LEAF.has(key) && v && typeof v === "object" && !Object.values(v).some((x) => x && typeof x === "object")) continue;
       if (v && typeof v === "object") walk(v, subj || ctx, depth + 1);
     }
   };
@@ -101,8 +129,55 @@
   let timer = 0;
   const schedule = () => { clearTimeout(timer); timer = setTimeout(run, 1200); };
   let student = null;
+  let busy = false;
+
+  // Начало учебного года: 1 сентября (с августа считаем уже новый год)
+  const now = new Date();
+  const yStart = (now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1) + "-09-01";
+  const today = now.toISOString().slice(0, 10);
+  const range = "&from=" + yStart + "&thru=" + today;
+
+  // Все страницы ответа: Tahvel отдаёт списки страницами (content / totalPages)
+  async function getAll(p) {
+    const sep = p.includes("?") ? "&" : "?";
+    let first = await get(p + sep + "size=500&page=0" + range);
+    let withRange = true;
+    if (first && (first.__status || first.__error)) { first = await get(p + sep + "size=500&page=0"); withRange = false; }
+    if (first && (first.__status || first.__error)) first = await get(p);
+    const pages = [first];
+    const total = first && !first.__status && Number(first.totalPages);
+    for (let i = 1; total && i < Math.min(total, 40); i++) {
+      const r = await get(p + sep + "size=500&page=" + i + (withRange ? range : ""));
+      if (!r || r.__status || r.__error) break;
+      pages.push(r);
+    }
+    return pages.length === 1 ? first : pages;
+  }
+
+  // id всех журналов (предметов) ученика — чтобы взять оценки за весь год, а не только последние
+  const journalIds = (o, acc, d) => {
+    if (!o || typeof o !== "object" || d > 5) return acc;
+    if (Array.isArray(o)) { o.forEach((x) => journalIds(x, acc, d + 1)); return acc; }
+    const id = o.journalId || (o.id && (o.nameEt || o.journalName || o.name) ? o.id : null);
+    if (id && /^\d+$/.test(String(id))) acc.add(String(id));
+    for (const v of Object.values(o)) if (v && typeof v === "object") journalIds(v, acc, d + 1);
+    return acc;
+  };
+  let journalPath = null; // номер адреса журнала, который ответил, — дальше берём только его
+  const journalTries = (j, sid) => [
+    "journals/studentJournal?studentId=" + sid + "&journalId=" + j,
+    "journals/" + j + "/studentJournal?studentId=" + sid,
+    "journals/" + j + "/journalStudent?studentId=" + sid,
+    "journals/" + j + "/journalEntriesByStudent?studentId=" + sid,
+  ];
 
   async function run() {
+    if (busy) return schedule();
+    busy = true;
+    try { await runOnce(); } finally { busy = false; }
+  }
+
+  async function runOnce() {
     if (!student) {
       const u = await get("user");
       if (!u || !u.student) {
@@ -120,11 +195,34 @@
       vocationalResults: "students/" + sid + "/vocationalResults",
     };
     const got = {};
-    await Promise.all(Object.entries(tries).map(async ([k, p]) => { got[k] = await get(p); }));
-    out.grades = []; out.absences = []; out.tasks = []; seen.clear();
+    await Promise.all(Object.entries(tries).map(async ([k, p]) => { got[k] = await getAll(p); }));
+    // журналы по предметам: каждый целиком (все оценки, пропуски и уроки за год)
+    const ids = [...journalIds(got.studyResults, new Set(), 0)].slice(0, 60);
+    let ji = 0;
+    const keep = (r, path) => { got["journal" + ++ji] = r; tries["journal" + ji] = path; };
+    const ok = (r) => r && !r.__status && !r.__error;
+    // какой адрес журнала отвечает — узнаём на первом предмете
+    if (journalPath === null && ids.length) {
+      const all = journalTries(ids[0], sid);
+      for (let i = 0; i < all.length; i++) {
+        const r = await get(all[i]);
+        if (ok(r)) { journalPath = i; keep(r, all[i]); break; }
+      }
+    } else if (ids.length) {
+      const p0 = journalTries(ids[0], sid)[journalPath], r = await get(p0);
+      if (ok(r)) keep(r, p0);
+    }
+    // остальные — по 6 одновременно
+    for (let i = 1; journalPath !== null && i < ids.length; i += 6) {
+      await Promise.all(ids.slice(i, i + 6).map(async (j) => {
+        const path = journalTries(j, sid)[journalPath], r = await get(path);
+        if (ok(r)) keep(r, path);
+      }));
+    }
+    out.grades = []; out.absences = []; out.tasks = []; out.lessons = []; seen.clear(); kept = {};
     const schema = {};
     for (const [k, v] of Object.entries(got)) {
-      schema[tries[k].replace(/\d{3,}/g, "{id}")] = v && (v.__status || v.__error) ? v.__status || "error" : shape(v, 0);
+      schema[(tries[k] || k).replace(/\d{3,}/g, "{id}")] = v && (v.__status || v.__error) ? v.__status || "error" : shape(v, 0);
       if (v && !v.__status && !v.__error) walk(v, "", 0);
     }
     for (const [u, v] of Object.entries(captured)) {
@@ -132,11 +230,14 @@
       walk(v, "", 0);
     }
     const byDate = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+    const thisYear = (x) => !x.date || x.date >= yStart; // весь текущий учебный год
     send({
-      status: "ok", fetched: Date.now(),
-      grades: out.grades.sort(byDate).slice(0, 300),
-      absences: out.absences.sort(byDate).slice(0, 300),
-      tasks: out.tasks.sort(byDate).slice(0, 200),
+      status: "ok", fetched: Date.now(), yearStart: yStart,
+      grades: out.grades.filter(thisYear).sort(byDate).slice(0, 3000),
+      absences: out.absences.filter(thisYear).sort(byDate).slice(0, 3000),
+      tasks: out.tasks.sort(byDate).slice(0, 400),
+      lessons: out.lessons.filter((x) => x.date >= yStart && x.date <= today).length
+        ? out.lessons.filter((x) => x.date >= yStart && x.date <= today).reduce((a, x) => a + x.n, 0) : 0,
       schema,
     });
   }
