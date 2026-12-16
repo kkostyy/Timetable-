@@ -172,14 +172,21 @@
   }
 
   // id всех журналов (предметов) ученика — чтобы взять оценки за весь год, а не только последние
+  // название журнала в элементе списка: первое непустое поле с «name» в имени (кроме кодов)
+  const nameOf = (o) => {
+    for (const k of ["nameEt", "journalName", "journalNameEt", "name", "subjectNameEt", "subjectName", "nameEn"]) { const v = L(o[k]); if (v && typeof v === "string") return v; }
+    for (const [k, v] of Object.entries(o)) if (/name/i.test(k) && !/code|teacher|user|person/i.test(k)) { const t = L(v); if (t && typeof t === "string" && !/^[A-Z_]+$/.test(t)) return t; }
+    return "";
+  };
   // byName: в списке журналов (studentJournals) у журнала просто id + название; в остальных ответах верим только journalId / journal.id
   const journalIds = (o, acc, d, byName) => {
     if (!o || typeof o !== "object" || d > 5) return acc;
     if (Array.isArray(o)) { o.forEach((x) => journalIds(x, acc, d + 1, byName)); return acc; }
-    const id = o.journalId || (o.journal && typeof o.journal === "object" && o.journal.id) || (byName && o.id && (o.nameEt || o.journalName || o.name) ? o.id : null);
+    // в списке журналов каждый элемент (верхнего уровня) — журнал, даже если поле названия называется иначе
+    const id = o.journalId || (o.journal && typeof o.journal === "object" && o.journal.id) || (byName && o.id && (d <= 3 || nameOf(o)) ? o.id : null);
     if (id && /^\d+$/.test(String(id))) {
       acc.add(String(id));
-      const nm = byName ? L(o.nameEt) || o.journalName || L(o.name) : o.journalName || (o.journal && L(o.journal));
+      const nm = byName ? nameOf(o) : o.journalName || (o.journal && L(o.journal));
       if (nm && !jName[String(id)]) jName[String(id)] = String(nm);
     }
     for (const [k, v] of Object.entries(o)) if (v && typeof v === "object" && k !== "journal") journalIds(v, acc, d + 1, byName);
@@ -265,6 +272,25 @@
     }
     out.grades = []; out.absences = []; out.tasks = []; out.lessons = []; seen.clear(); kept = {};
     const schema = {};
+    // номер записи → предмет (из последних оценок, пропусков, заданий); по нему узнаём предмет журнала
+    const entrySubj = {};
+    const scanE = (o, d) => {
+      if (!o || typeof o !== "object" || d > 6) return;
+      if (Array.isArray(o)) return o.forEach((x) => scanE(x, d + 1));
+      const sj = o.journalName || L(o.journal) || (o.entryId && o.nameEt && (o.grade || o.entryNameEt !== undefined) ? o.nameEt : "");
+      if (o.entryId && sj) entrySubj[String(o.entryId)] = String(sj);
+      for (const v of Object.values(o)) if (v && typeof v === "object") scanE(v, d + 1);
+    };
+    for (const [k, v] of Object.entries(got)) if (!/^journal\d/.test(k)) scanE(v, 0);
+    for (const v of Object.values(captured)) scanE(v, 0);
+    const findSubj = (o, d) => {
+      if (!o || typeof o !== "object" || d > 7) return "";
+      if (Array.isArray(o)) { for (const x of o) { const r = findSubj(x, d + 1); if (r) return r; } return ""; }
+      for (const key of ["entryId", "journalEntryId", "id"]) if (o[key] && entrySubj[String(o[key])]) return entrySubj[String(o[key])];
+      for (const v of Object.values(o)) if (v && typeof v === "object") { const r = findSubj(v, d + 1); if (r) return r; }
+      return "";
+    };
+    for (const k of Object.keys(got)) if (/^journal\d/.test(k) && !jName[jOf[k]]) { const nm = findSubj(got[k], 0); if (nm) jName[jOf[k]] = nm; }
     for (const [k, v] of Object.entries(got)) {
       schema[(tries[k] || k).replace(/\d{3,}/g, "{id}")] = v && (v.__status || v.__error) ? v.__status || "error" : shape(v, 0);
       inJournal = /^journal\d/.test(k); // число уроков — только из журналов предметов
@@ -286,7 +312,7 @@
       lessons: out.lessons.filter((x) => x.date >= yStart && x.date <= today).length
         ? out.lessons.filter((x) => x.date >= yStart && x.date <= today).reduce((a, x) => a + x.n, 0) : 0,
       lessonDays: out.lessons.filter((x) => x.date >= yStart && x.date <= today).reduce((m, x) => { m[x.date] = (m[x.date] || 0) + x.n; return m; }, {}),
-      schema, journals: { year: !!year, ids: ids.length, path: journalPath, got: ji },
+      schema, journals: { year: !!year, ids: ids.length, path: journalPath, got: ji, named: Object.keys(jOf).filter((k) => jName[jOf[k]]).length },
     });
   }
 
