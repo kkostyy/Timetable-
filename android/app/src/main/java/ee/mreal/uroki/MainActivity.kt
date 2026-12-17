@@ -192,6 +192,24 @@ class MainActivity : ComponentActivity() {
             runOnUiThread { startActivity(Intent(this@MainActivity, DiaryActivity::class.java).putExtra("url", url)) }
         }
 
+        /** Режим ожидания: экран не гаснет, телефон лёжа, без панелей системы. */
+        @JavascriptInterface
+        fun standby(on: Boolean) {
+            runOnUiThread {
+                val ctl = WindowCompat.getInsetsController(window, window.decorView)
+                if (on) {
+                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    ctl.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    ctl.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                } else {
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    ctl.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        }
+
         @JavascriptInterface
         fun setBackground(json: String) {
             io.execute {

@@ -5,7 +5,7 @@ import {
 } from "./core.js";
 import { PRESETS, resolveTheme, applyTheme, gradOf } from "./theme.js";
 import { t, setLang, translateDom, translateText } from "./i18n.js";
-import { widgetCfg, widgetHTML, sampleCtx, fitWidgets, W_STYLES, W_TOPS, W_TABLES } from "./widget.js";
+import { widgetCfg, widgetHTML, sampleCtx, fitWidgets, W_STYLES, W_TOPS, W_TABLES, W_COUNTS, W_LAYOUTS, layoutOf, WIDGET_DEFAULT } from "./widget.js";
 
 const CHECK_MIN = 30;
 const $ = (s, r = document) => r.querySelector(s);
@@ -1155,6 +1155,7 @@ document.addEventListener("click", (e) => {
 const PARENT = { widget: "settings", settings: "home", profile: "home", friend: "week", regular: "week", week: "home", changes: "home", diary: "home",
   dtasks: "diary", dgrades: "diary", dabs: "diary", dstip: "diary" };
 window.__back = () => {
+  if (closeStandby()) return 1;
   if (closeSheet()) return 1;
   const nd = document.querySelector(".note-dlg");
   if (nd) { nd.remove(); return 1; }
@@ -1235,7 +1236,9 @@ function toast(text, ms = 3500, kind = "info") {
 function saveSettings() {
   store.set("settings", settings);
   if (native && base) {
-    native.saveSettings({ ...settings, className: (cls() || {}).name || "", resolvedTheme: theme, widgetPhoto: !!store.get("bg", null), widgetStats: widgetStats(), widgetBells: widgetCtx(new Date()).bells || [] });
+    const wc = widgetCtx(new Date());
+    native.saveSettings({ ...settings, className: (cls() || {}).name || "", resolvedTheme: theme, widgetPhoto: !!store.get("bg", null), widgetStats: widgetStats(),
+      widgetBells: wc.bells || [], widgetAvg: wc.real ? widgetAvgSeries() : [] });
   }
 }
 
@@ -1247,6 +1250,38 @@ function widgetStats() {
     return { avg: s.avg !== null ? fmt1(s.avg) : "—", miss: s.pct !== null ? fmt1(s.pct, 1) + " %" : "—", missSub: s.total ? `${s.skip} из ${s.exact ? "" : "≈"}${s.total}` : "" };
   } catch { return null; }
 }
+/** Как менялся средний балл: после каждой оценки, последние 12 точек. */
+function widgetAvgSeries() {
+  if (!tahvel || !Array.isArray(tahvel.grades)) return [];
+  try {
+    const r = stipendState(tahvel, new Date()).r;
+    const g = tahvel.grades.filter((x) => inRange(x, r)).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const out = []; let sum = 0, n = 0;
+    g.forEach((x) => { const v = numGrades([x])[0]; if (v) { sum += v; n++; out.push(Math.round((sum / n) * 100) / 100); } });
+    if (out.length <= 12) return out;
+    return Array.from({ length: 12 }, (_, i) => out[Math.round((i / 11) * (out.length - 1))]);
+  } catch { return []; }
+}
+/** Неделя для блока «Неделя»: дни × уроки, у каждой клетки своё состояние. */
+function widgetWeek(lessons, now) {
+  let mon = mondayOf(now);
+  if (now.getDay() === 6 || now.getDay() === 0) mon = addDays(mon, 7);
+  const out = [];
+  for (let i = 0; i < 5; i++) {
+    const date = ymd(addDays(mon, i));
+    const day = lessons.filter((l) => l.date === date && !l.isBreak);
+    const cells = [];
+    day.forEach((l) => {
+      const n = Number(l.period); const k = n >= 1 && n <= 10 ? n - 1 : cells.length;
+      if (k > 9) return;
+      const v = l.removed ? "r" : l.start <= now && now < l.end ? "now" : l.end <= now ? "x" : l.changed ? "c" : "n";
+      if (!cells[k] || cells[k] === "r") cells[k] = v;
+    });
+    for (let k = 0; k < cells.length; k++) cells[k] = cells[k] || "";
+    out.push({ lab: t(DAY_SHORT[(i + 1) % 7] || ["ПН", "ВТ", "СР", "ЧТ", "ПТ"][i]).toUpperCase(), today: date === ymd(now), cells });
+  }
+  return out;
+}
 function widgetCtx(now) {
   const lessons = lessonsNow();
   const st = computeState(lessons, now);
@@ -1255,52 +1290,88 @@ function widgetCtx(now) {
   const nd = later.length ? later[0].date : null;
   return {
     st, now, nextDay: nd ? later.filter((l) => l.date === nd) : [], nextDayLabel: nd ? dayLabel(nd, now) : "",
-    dayLabel: (l) => dayLabel(l.date, now), stats: widgetStats() || { avg: "—", miss: "—", missSub: "" },
+    dayLabel: (l) => dayLabel(l.date, now), stats: widgetStats() || { avg: "—", miss: "—", missSub: "" }, real: true,
+    avgSeries: widgetAvgSeries(), week: widgetWeek(lessons, now),
     bells: Object.values(base?.periods || {}).filter((p) => p.start && p.end).sort((a, b) => (a.start.padStart(5, "0") < b.start.padStart(5, "0") ? -1 : 1))
       .slice(0, 10).map((p) => ({ name: p.name, s: p.start, e: p.end })),
   };
 }
 let wgSize = "large";
 let wgSlot = "tl";
-const WG_SLOT_NAME = { tl: "верх · слева", tr: "верх · справа", table: "таблица" };
+const WG_SLOT_NAME = { tl: "верх · слева", tr: "верх · справа", table: "низ" };
 const WG_BLOCKS = [
   ...W_TOPS.filter(([v]) => v !== "none").map(([v, n]) => [v, n, "top"]),
   ...W_TABLES.filter(([v]) => v !== "none").map(([v, n]) => [v, n, "table"]),
 ];
+const WG_NEW = new Set(["day", "route", "avg", "week", "pribor"]);
+// готовые наборы: стиль + блоки
+const WG_PRESETS = [
+  ["Классика", { ...WIDGET_DEFAULT }],
+  ["Приборы", { style: "pribor", tl: "ring", tr: "day", table: "week", count: "bell" }],
+  ["Дорога", { style: "clean", tl: "route", tr: "countdown", table: "next", count: "bell" }],
+  ["Учёба", { style: "paper", tl: "lesson", tr: "ring", table: "avg", count: "day" }],
+];
+const wgCfg = () => widgetCfg(settings, wgSize);
 function fillWidget() {
   const el = $("#wgBlock");
   if (!el) return;
-  const cfg = widgetCfg(settings);
+  const cfg = wgCfg();
   const c = widgetCtx(new Date());
   const photo = cardBgUrl || null;
   if (wgSize === "medium" && wgSlot === "table") wgSlot = "tl";
   el.querySelector("#wgSize").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === wgSize));
   $("#wgPrev").innerHTML = widgetHTML(cfg, c, wgSize, photo, wgSize !== "small");
   $("#wgPrev").querySelectorAll(".wg-slot").forEach((x) => x.classList.toggle("sel", x.dataset.slot === wgSlot));
+  // раскладка: у среднего нет низа, у маленького — один блок
+  const lays = wgSize === "small" ? [] : W_LAYOUTS.filter(([v]) => wgSize === "large" || !v.includes("+"));
+  const lay = layoutOf(cfg);
+  $("#wgLayout").innerHTML = lays.map(([v, name]) => `<button class="wg-lay${lay === v ? " on" : ""}" data-lay="${v}" aria-pressed="${lay === v}"><span class="wg-lay-i l${v.replace("+", "p")}"><i></i><i></i><i></i></span>${t(name)}</button>`).join("");
+  $("#wgLayoutH").hidden = !lays.length;
+  const timed = [cfg.tl, cfg.tr].some((b) => b === "ring" || b === "countdown");
+  $("#wgCountH").hidden = !timed;
+  $("#wgCount").hidden = !timed;
+  $("#wgCount").innerHTML = W_COUNTS.map(([v, name]) => `<button class="${cfg.count === v ? "on" : ""}" data-cnt="${v}">${t(name)}</button>`).join("");
+  $("#wgPresets").innerHTML = WG_PRESETS.map(([name, p], i) => `<button class="wg-opt" data-preset="${i}"><span class="wg-thumb large">${widgetHTML({ ...cfg, ...p }, c, "large", photo)}</span><span class="wg-name">${t(name)}</span></button>`).join("");
+  $("#wgSizeNote").textContent = t(`Настройки для размера ${{ large: "4×4", medium: "4×2", small: "2×2" }[wgSize]}. У каждого размера свои.`);
   const box = el.querySelector('.wg-opts[data-wk="style"]');
   // миниатюра — весь виджет в этом стиле
   box.innerHTML = W_STYLES.map(([v, name]) => `<button class="wg-opt${cfg.style === v ? " on" : ""}" data-wv="${v}" aria-pressed="${cfg.style === v}">
-    <span class="wg-thumb large">${widgetHTML({ ...cfg, style: v }, c, "large", photo)}</span><span class="wg-name">${t(name)}</span></button>`).join("");
+    <span class="wg-thumb large">${widgetHTML({ ...cfg, style: v }, c, "large", photo)}</span><span class="wg-name">${t(name)}${WG_NEW.has(v) ? ` <i class="wg-new">NEW</i>` : ""}</span></button>`).join("");
   const where = (v) => ["tl", "tr", "table"].find((k) => cfg[k] === v);
-  $("#wgBlocks").innerHTML = WG_BLOCKS.map(([v, name, kind]) => {
+  const blocks = WG_BLOCKS.filter(([, , kind]) => wgSize === "large" || kind === "top" || wgSize === "medium");
+  $("#wgBlocks").innerHTML = blocks.map(([v, name, kind]) => {
     const at = where(v);
     const mini = kind === "top" ? { ...cfg, tl: v, tr: "none", table: "none" } : { ...cfg, tl: "none", tr: "none", table: v };
     return `<div class="wg-brow${at ? " on" : ""}" data-b="${v}" data-kind="${kind}" role="button" tabindex="0">
       <span class="wg-mini">${widgetHTML(mini, c, "medium", photo)}</span>
-      <span class="wg-bname">${t(name)}</span>
+      <span class="wg-bname">${t(name)}${WG_NEW.has(v) ? ` <i class="wg-new">NEW</i>` : ""}</span>
       ${at ? `<span class="wg-badge">${WG_SLOT_NAME[at]}</span>` : ""}
       <span class="wg-sw${at ? " on" : ""}" role="switch" aria-checked="${!!at}"></span></div>`;
   }).join("");
   fitWidgets(el);
 }
 function setWidget(next) {
-  settings.widget = next;
+  const w = { ...(settings.widget || {}) };
+  w.per = { ...(w.per || {}), [wgSize]: next };
+  // большой — основной: его читают старые версии виджета
+  if (wgSize === "large") Object.assign(w, { style: next.style, tl: next.tl, tr: next.tr, table: next.table, count: next.count });
+  settings.widget = w;
   saveSettings();
   fillWidget();
   if (native) toast("Виджет обновлён", 1800, "ok");
 }
+function setLayout(v) {
+  const cfg = { ...wgCfg() };
+  const tops = [cfg.tl, cfg.tr].filter((b) => b !== "none");
+  const first = tops[0] || "lesson";
+  const second = tops[1] || ["ring", "countdown", "day", "lesson"].find((b) => b !== first);
+  const two = v.startsWith("2");
+  Object.assign(cfg, { tl: first, tr: two ? second : "none" });
+  if (wgSize === "large") cfg.table = v.includes("+") ? (cfg.table !== "none" ? cfg.table : "next") : "none";
+  setWidget(cfg);
+}
 function placeBlock(v, kind, forceOff) {
-  const cfg = { ...widgetCfg(settings) };
+  const cfg = { ...wgCfg() };
   const at = ["tl", "tr", "table"].find((k) => cfg[k] === v);
   if (forceOff || (at && at === wgSlot)) {
     if (at) cfg[at] = "none";
@@ -1308,6 +1379,7 @@ function placeBlock(v, kind, forceOff) {
   }
   const fits = (k) => (kind === "table" ? k === "table" : k !== "table");
   let slot = fits(wgSlot) ? wgSlot : kind === "table" ? "table" : cfg.tl === "none" ? "tl" : cfg.tr === "none" ? "tr" : "tl";
+  if (kind === "table" && wgSize === "medium") { cfg.tl = "none"; cfg.tr = "none"; }
   if (at && at !== slot) cfg[at] = fits(at) && kind === "top" ? cfg[slot] : "none"; // переставляем местами
   cfg[slot] = v;
   wgSlot = slot;
@@ -1318,7 +1390,13 @@ $("#wgBlock").addEventListener("click", (e) => {
   if (sz) { wgSize = sz.dataset.v; fillWidget(); return; }
   const sl = e.target.closest(".wg-slot");
   if (sl) { wgSlot = sl.dataset.slot; fillWidget(); return; }
-  if (e.target.closest("#wgSwap")) { const c0 = widgetCfg(settings); return setWidget({ ...c0, tl: c0.tr, tr: c0.tl }); }
+  if (e.target.closest("#wgSwap")) { const c0 = wgCfg(); return setWidget({ ...c0, tl: c0.tr, tr: c0.tl }); }
+  const ly = e.target.closest("[data-lay]");
+  if (ly) return setLayout(ly.dataset.lay);
+  const cn = e.target.closest("[data-cnt]");
+  if (cn) return setWidget({ ...wgCfg(), count: cn.dataset.cnt });
+  const pr = e.target.closest("[data-preset]");
+  if (pr) return setWidget({ ...WG_PRESETS[+pr.dataset.preset][1] });
   const row = e.target.closest(".wg-brow");
   if (row) {
     const sw = e.target.closest(".wg-sw");
@@ -1327,11 +1405,53 @@ $("#wgBlock").addEventListener("click", (e) => {
   }
   const b = e.target.closest(".wg-opt");
   if (!b) return;
-  setWidget({ ...widgetCfg(settings), style: b.dataset.wv });
+  setWidget({ ...wgCfg(), style: b.dataset.wv });
 });
 $("#wgBlock").addEventListener("keydown", (e) => {
   if ((e.key === "Enter" || e.key === " ") && e.target.closest(".wg-brow")) { e.preventDefault(); e.target.closest(".wg-brow").click(); }
 });
+
+// ---------- режим ожидания: телефон лёжа на зарядке ----------
+$("#wgStandby").onclick = () => openStandby();
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeStandby(); });
+let sbTimer = null, sbLock = null;
+function standbyHTML() {
+  const now = new Date();
+  const c = widgetCtx(now);
+  const cfg = { ...wgCfg(), style: "pribor", table: "none" };
+  const l = c.st.lesson;
+  const hm = `${now.getHours()}:${pad(now.getMinutes())}`;
+  const date = now.toLocaleDateString(settings.lang === "et" ? "et-EE" : settings.lang === "en" ? "en-GB" : "ru-RU", { weekday: "long", day: "numeric", month: "long" });
+  const nxt = (c.st.rest || []).find((x) => !x.isBreak && !x.removed);
+  return `<div class="sb-cap sb-clock"><b>${hm}</b><small>${esc(date)}</small></div>
+    <div class="sb-cap sb-w">${widgetHTML({ ...cfg, tl: "lesson", tr: "ring" }, c, "medium")}
+      <div class="sb-next">${nxt ? `<span>${t("Потом")}</span><b>${esc(nxt.subject || "")}</b><span class="mono">${nxt.startText}${nxt.room ? " · " + esc(nxt.room) : ""}</span>` : `<span>${l ? esc(c.nextDayLabel || "") : ""}</span>`}</div></div>`;
+}
+async function openStandby() {
+  let el = $("#standby");
+  if (!el) { el = document.createElement("div"); el.id = "standby"; el.className = "standby"; document.body.append(el); }
+  const draw = () => { el.innerHTML = `<div class="sb-in">${standbyHTML()}</div><small class="sb-hint">${t("Нажми, чтобы выйти")}</small>`; fitWidgets(el); };
+  draw();
+  el.hidden = false;
+  el.onclick = closeStandby;
+  clearInterval(sbTimer); sbTimer = setInterval(draw, 15000);
+  if (window.AndroidBridge && window.AndroidBridge.standby) window.AndroidBridge.standby(true);
+  else {
+    try { await document.documentElement.requestFullscreen(); } catch {}
+    try { await screen.orientation.lock("landscape"); } catch {}
+  }
+  try { sbLock = await navigator.wakeLock.request("screen"); } catch {}
+}
+function closeStandby() {
+  const el = $("#standby");
+  if (!el || el.hidden) return false;
+  el.hidden = true; clearInterval(sbTimer);
+  if (window.AndroidBridge && window.AndroidBridge.standby) window.AndroidBridge.standby(false);
+  else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  try { sbLock && sbLock.release(); } catch {}
+  sbLock = null;
+  return true;
+}
 
 function fillClasses() {
   $("#classSel").innerHTML = `<option value="">— выбери класс —</option>` +

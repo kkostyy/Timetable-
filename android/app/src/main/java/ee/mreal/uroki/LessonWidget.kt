@@ -100,7 +100,7 @@ class LessonWidget : AppWidgetProvider() {
                 (0 until wb.length()).mapNotNull { i -> wb.optJSONObject(i)?.let { Triple(it.optString("name"), it.optString("s"), it.optString("e")) } }
                     .filter { it.second.isNotBlank() && it.third.isNotBlank() }.take(10)
             }
-            return WidgetArt.Info(st, null, nextDay, nd?.let { repo.dayLabel(it) } ?: "", repo::dayLabel, bells)
+            return WidgetArt.Info(st, null, nextDay, nd?.let { repo.dayLabel(it) } ?: "", repo::dayLabel, bells, lessons)
         }
 
         /** Обновить виджет точно в начале/конце урока (без интернета, из кэша). */
@@ -112,8 +112,8 @@ class LessonWidget : AppWidgetProvider() {
             val st = repo.state(repo.lessons(base, id, cur.items)) ?: return
             val boundary = (if (st.now) st.lesson.end else st.lesson.start) + 1000
             // Кольцо и отсчёт показывают минуты — тогда обновляем раз в минуту, пока до урока меньше 100 минут
-            val cfg = WidgetArt.Cfg.from(repo.settings)
-            val live = (cfg.tl in setOf("ring", "countdown") || cfg.tr in setOf("ring", "countdown")) &&
+            // у каждого размера свои блоки: живой хотя бы один — тикаем раз в минуту
+            val live = listOf("large", "medium", "small").any { WidgetArt.Cfg.from(repo.settings, it).live } &&
                 (st.now || st.lesson.start - System.currentTimeMillis() < 100 * 60_000L)
             val nextMin = (System.currentTimeMillis() / 60_000 + 1) * 60_000 + 500
             val at = if (live) minOf(boundary, nextMin) else boundary

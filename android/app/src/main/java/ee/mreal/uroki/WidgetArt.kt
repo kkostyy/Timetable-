@@ -31,19 +31,30 @@ object WidgetArt {
     data class Cfg(
         val style: String, val tl: String, val tr: String, val table: String,
         val photo: Boolean, val avg: String, val miss: String, val missSub: String,
+        /** bell — кольцо и таймер до звонка, day — до конца учебного дня. */
+        val count: String = "bell",
+        /** Как менялся средний балл (для графика). */
+        val avgSeries: List<Float> = emptyList(),
     ) {
+        val live get() = listOf(tl, tr).any { it == "ring" || it == "countdown" || it == "day" }
         companion object {
-            val STYLES = setOf("clean", "glass", "gradient", "board", "light", "ocean", "mint", "neon", "sunset", "paper", "purr")
-            val TOPS = setOf("lesson", "ring", "countdown", "none")
-            val TABLES = setOf("next", "days", "stats", "bells", "none")
-            fun from(s: JSONObject): Cfg {
-                val w = s.optJSONObject("widget") ?: JSONObject()
+            val STYLES = setOf("clean", "glass", "gradient", "board", "light", "ocean", "mint", "neon", "sunset", "paper", "purr", "pribor")
+            val TOPS = setOf("lesson", "ring", "countdown", "day", "route", "none")
+            val TABLES = setOf("next", "days", "stats", "bells", "avg", "week", "none")
+            /** size: large | medium | small — у каждого размера свои настройки (widget.per), иначе общие. */
+            fun from(s: JSONObject, size: String? = null): Cfg {
+                val w0 = s.optJSONObject("widget") ?: JSONObject()
+                val per = size?.let { w0.optJSONObject("per")?.optJSONObject(it) }
                 val st = s.optJSONObject("widgetStats") ?: JSONObject()
-                fun pick(k: String, d: String, ok: Set<String>) = w.optString(k).takeIf { it in ok } ?: d
+                fun pick(k: String, d: String, ok: Set<String>) =
+                    per?.optString(k)?.takeIf { it in ok } ?: w0.optString(k).takeIf { it in ok } ?: d
+                val ser = s.optJSONArray("widgetAvg")
                 return Cfg(
                     pick("style", "clean", STYLES), pick("tl", "lesson", TOPS), pick("tr", "ring", TOPS), pick("table", "next", TABLES),
                     s.optBoolean("widgetPhoto", false),
                     st.optString("avg").ifBlank { "—" }, st.optString("miss").ifBlank { "—" }, st.optString("missSub"),
+                    pick("count", "bell", setOf("bell", "day")),
+                    if (ser == null) emptyList() else (0 until ser.length()).map { ser.optDouble(it, Double.NaN).toFloat() }.filter { !it.isNaN() },
                 )
             }
         }
@@ -61,6 +72,8 @@ object WidgetArt {
         val dayLabel: (String) -> String,
         /** Расписание звонков школы: номер, начало, конец (до 10 уроков). */
         val bells: List<Triple<String, String, String>> = emptyList(),
+        /** Все уроки из кэша — для блока «Неделя». */
+        val lessons: List<Lesson> = emptyList(),
     )
 
     private class Pal(
@@ -98,6 +111,8 @@ object WidgetArt {
                 a(Color.BLACK, .18f), c("#FFE1DC"), Color.WHITE, a(Color.WHITE, .75f), c("#3A1F55"), 0)
             "paper" -> Pal(c("#F4F1EA"), c("#F4F1EA"), c("#111111"), c("#6F6A60"), c("#D64545"), c("#D64545"), c("#E2DCCF"), c("#EAE5D9"),
                 c("#D64545"), c("#111111"), c("#333333"), c("#F4F1EA"), 0, serif = true)
+            "pribor" -> Pal(Color.BLACK, Color.BLACK, Color.WHITE, c("#8E8E93"), c("#FF9F0A"), c("#FF9F0A"), c("#2C2C2E"), c("#1C1C1E"),
+                c("#FF453A"), c("#FF9F0A"), c("#FFB340"), Color.BLACK, c("#1C1C1E"), ticks = true)
             "purr" -> Pal(a(c("#141417"), .86f), a(c("#141417"), .86f), c("#F2F2F4"), c("#A1A1A8"), c("#F4F4F6"), c("#A9A9B2"),
                 a(Color.WHITE, .08f), a(Color.WHITE, .05f), c("#FF8B85"), c("#F4F4F6"), c("#A9A9B2"), c("#111113"), a(Color.WHITE, .08f))
             else -> Pal(t.card, t.card, t.text, t.muted, t.accent, darker(t.accent, .85f), a(Color.WHITE, .08f), a(Color.WHITE, .05f),
@@ -152,7 +167,6 @@ object WidgetArt {
         val c = Canvas(bmp)
         c.scale(k, k)
         timer = null
-        val cfg = Cfg.from(repo.settings)
         val kind = when {
             h < 100 -> "wide"
             w < 220 && h >= 250 -> "tall"
@@ -160,6 +174,7 @@ object WidgetArt {
             h >= 250 -> "large"
             else -> "medium"
         }
+        val cfg = Cfg.from(repo.settings, sizeOf(kind))
         val photo = if (cfg.photo) loadPhoto(repo, kind) else null
         val p = palette(cfg.style, repo.theme, photo != null)
         serif = p.serif
@@ -218,6 +233,9 @@ object WidgetArt {
         return bmp
     }
 
+    /** Какие настройки конструктора у этого размера: узкий высокий — как большой, низкий широкий — как средний. */
+    fun sizeOf(kind: String) = when (kind) { "tall", "large" -> "large"; "small" -> "small"; else -> "medium" }
+
     private fun loadPhoto(repo: Repo, kind: String): Bitmap? {
         val f = repo.file("bg_$kind.jpg")
         if (!f.exists()) return null
@@ -252,7 +270,92 @@ object WidgetArt {
         fun block(b: String, r: RectF) = when (b) {
             "ring" -> ring(r)
             "countdown" -> countdown(r)
+            "day" -> dayLine(r)
+            "route" -> route(r)
             else -> lesson(r)
+        }
+
+        /** Уроки сегодня (того же дня, что текущий). */
+        fun today() = st.day.filter { !it.isBreak && !it.removed }
+
+        /** До чего считать: до звонка или до конца дня. frac — сколько прошло. */
+        data class Tg(val t: Long, val frac: Float, val day: Boolean)
+        fun target(): Tg {
+            val d = today()
+            if (cfg.count == "day" && d.isNotEmpty()) {
+                val s = d.first().start; val e = d.last().end
+                return if (now < s) Tg(s, 0f, false) else Tg(e, ((now - s).toFloat() / (e - s).coerceAtLeast(1)).coerceIn(0f, 1f), true)
+            }
+            return Tg(if (st.now) l.end else l.start,
+                if (st.now) ((now - l.start).toFloat() / (l.end - l.start).coerceAtLeast(1)).coerceIn(0f, 1f) else 0f, false)
+        }
+
+        fun hm(m: Int) = "${m / 60}:${"%02d".format(m % 60)}"
+
+        /** Линия дня: уроки отрезками, прошедшее закрашено. */
+        fun dayLine(r: RectF) {
+            val d = today()
+            if (d.isEmpty()) return lesson(r)
+            val k = (r.height() / 110f).coerceIn(1f, 1.3f)
+            val i = d.indexOf(l).coerceAtLeast(0)
+            val before = now < d.first().start
+            val num = when {
+                st.now -> "урок ${i + 1} из ${d.size}"
+                before -> "${d.size} ${plural(d.size)} сегодня"
+                else -> "дальше ${i + 1} из ${d.size}"
+            }
+            val left = minsTo(d.last().end)
+            val meta = if (before) "${d.first().startText}–${d.last().endText}" else "до ${d.last().endText} · " + if (left >= 60) "${hm(left)} ч" else "$left мин"
+            val lab = paint(11f * k, p.accent, true, p.mono)
+            val big = paint(min(26f, min(18f * k, r.width() / 7.5f)), p.text, true, p.mono)
+            val mp = paint(min(12f * k, r.width() / 16f), p.muted, mono = true)
+            val bh = maxOf(8f, r.height() * 0.09f)
+            val hTot = lineH(lab) + 6 + lineH(big) + 6 + bh + 6 + lineH(mp)
+            var y = r.top + maxOf(0f, (r.height() - hTot) / 2)
+            y += line(c, "ДЕНЬ", r.left, y, r.width(), lab) + 6
+            y += line(c, num, r.left, y, r.width(), big) + 6
+            val gap = 3f
+            val total = d.sumOf { ((it.end - it.start) / 60_000).coerceAtLeast(1) }.toFloat()
+            val free = r.width() - gap * (d.size - 1)
+            var x = r.left
+            for (s in d) {
+                val sw = free * ((s.end - s.start) / 60_000).coerceAtLeast(1) / total
+                val f = when { now >= s.end -> 1f; now <= s.start -> 0f; else -> (now - s.start).toFloat() / (s.end - s.start) }
+                fill.color = p.track; c.drawRoundRect(RectF(x, y, x + sw, y + bh), 3f, 3f, fill)
+                if (f > 0f) { fill.color = p.accent; c.drawRoundRect(RectF(x, y, x + sw * f, y + bh), 3f, 3f, fill) }
+                x += sw + gap
+            }
+            y += bh + 6
+            line(c, meta, r.left, y, r.width(), mp)
+        }
+
+        /** Маршрут: из кабинета в кабинет. */
+        fun route(r: RectF) {
+            val ls = st.day.filter { !it.isBreak && !it.removed }
+            val i = ls.indexOf(l)
+            val from = if (st.now) l else ls.getOrNull(i - 1)
+            val to = if (st.now) st.rest.firstOrNull { !it.isBreak && !it.removed } else l
+            if (to == null) return lesson(r)
+            val k = (r.height() / 110f).coerceIn(1f, 1.3f)
+            val a = from?.room?.ifBlank { null } ?: "—"; val b = to.room.ifBlank { "—" }
+            val lab = paint(11f * k, p.accent, true, p.mono)
+            val size = min(30f, min(20f * k, r.width() / (a.length + b.length + 3) / 0.62f))
+            val big = paint(size, p.text, true, true)
+            val sub = paint(12f * k, p.text, true, p.mono)
+            val gap = if (from != null) ((to.start - from.end) / 60_000).toInt() else 0
+            val mp = paint(min(12f * k, r.width() / 15f), p.muted, mono = true)
+            val hTot = lineH(lab) + 6 + lineH(big) + 6 + lineH(sub) + lineH(mp)
+            var y = r.top + maxOf(0f, (r.height() - hTot) / 2)
+            y += line(c, if (st.now) "ПОТОМ ИДТИ" else "ИДТИ", r.left, y, r.width(), lab) + 6
+            val base = y - big.fontMetrics.ascent
+            var x = r.left
+            big.color = if (from == null) p.muted else p.text
+            c.drawText(a, x, base, big); x += big.measureText("$a ")
+            big.color = p.accent; c.drawText("→", x, base, big); x += big.measureText("→ ")
+            big.color = p.text; c.drawText(b, x, base, big)
+            y += lineH(big) + 6
+            y += line(c, if (p.mono) subj(to).uppercase() else subj(to), r.left, y, r.width(), sub)
+            line(c, to.startText + if (gap > 0 && from != null) " · перемена $gap мин" else "", r.left, y, r.width(), mp)
         }
 
         fun lesson(r: RectF) {
@@ -287,7 +390,8 @@ object WidgetArt {
             val cx = r.centerX(); val cy = r.centerY()
             val sw = side * 0.09f
             val rad = side / 2 - sw / 2 - 1
-            val frac = if (st.now) ((now - l.start).toFloat() / (l.end - l.start).coerceAtLeast(1)).coerceIn(0f, 1f) else 0f
+            val tg = target()
+            val frac = tg.frac
             if (p.ticks) {
                 val n = 30
                 val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = maxOf(2f, side * 0.025f); strokeCap = Paint.Cap.ROUND }
@@ -307,9 +411,9 @@ object WidgetArt {
                     c.drawArc(o, -90f, 360f * frac, false, sp)
                 }
             }
-            val target = if (st.now) l.end else l.start
-            val m = minsTo(target)
+            val m = minsTo(tg.t)
             val (num, cap) = when {
+                tg.day -> if (m >= 60) hm(m) to "ч до конца" else "$m" to "мин до конца"
                 st.now -> "$m" to "мин"
                 m < 100 -> "$m" to "до урока"
                 else -> l.startText to "начало"
@@ -323,7 +427,8 @@ object WidgetArt {
         }
 
         fun countdown(r: RectF) {
-            val target = if (st.now) l.end else l.start
+            val tg = target()
+            val target = tg.t
             // справа — кнопка с колокольчиком, как на макете «До звонка»
             val bell = if (r.width() > 200) min(r.height() * 0.62f, 58f) else 0f
             val tr = RectF(r.left, r.top, r.right - if (bell > 0) bell + 12 else 0f, r.bottom)
@@ -339,7 +444,7 @@ object WidgetArt {
             big.fontFeatureSettings = "tnum"
             val hTot = lineH(lab) + lineH(big)
             var y = r.top + (r.height() - hTot) / 2
-            y += line(c, if (st.now) "До звонка" else "До урока", tr.left, y, tr.width(), lab)
+            y += line(c, if (tg.day) "До конца дня" else if (st.now) "До звонка" else "До урока", tr.left, y, tr.width(), lab)
             if (android.os.Build.VERSION.SDK_INT >= 31 && target > now) {
                 // мм:сс тикает сам — Chronometer поверх картинки
                 timer = Timer(tr.left, y, size, p.text, target, p.mono)
@@ -440,6 +545,8 @@ object WidgetArt {
                 "days" -> days(r, cols)
                 "stats" -> stats(r, cols)
                 "bells" -> bells(r, cols)
+                "avg" -> avgChart(r)
+                "week" -> week(r)
                 "none" -> {}
                 else -> next(r, cols)
             }
@@ -502,6 +609,86 @@ object WidgetArt {
             grid(r, cols, rows) { cr, row, col ->
                 val it = items.getOrNull(row * cols + col) ?: return@grid
                 cell(cr, it.second, it.third, label = it.first)
+            }
+        }
+
+        /** График среднего балла и линия цели 3,7. */
+        fun avgChart(r: RectF) {
+            val s = cfg.avgSeries
+            if (s.size < 2) return cell(r, "Оценок пока мало", "график появится позже")
+            val goal = 3.7f
+            val lo = minOf(goal, s.min()) - 0.1f; val hi = maxOf(goal, s.max()) + 0.1f
+            val lab = paint(10f, p.muted, true, p.mono)
+            val big = paint(20f, p.text, true, true)
+            val last = s.last(); val d = last - s.first()
+            fun f(x: Float) = "%.2f".format(java.util.Locale.US, x).trimEnd('0').trimEnd('.').replace('.', ',')
+            val hh = lineH(big)
+            val base = r.top - big.fontMetrics.ascent
+            var x = r.left
+            val lw = lab.measureText("СРЕДНИЙ БАЛЛ")
+            c.drawText("СРЕДНИЙ БАЛЛ", x, base, lab); x += lw + 8
+            c.drawText(f(last), x, base, big); x += big.measureText(f(last)) + 8
+            val dp = paint(11f, if (d >= 0) Color.parseColor("#30D158") else p.red, true, true)
+            c.drawText((if (d >= 0) "▲ " else "▼ ") + f(kotlin.math.abs(d)), x, base, dp)
+            val gl = "цель 3,7"
+            c.drawText(gl, r.right - lab.measureText(gl), base, lab)
+            val g = RectF(r.left + 3, r.top + hh + 8, r.right - 3, r.bottom - 3)
+            fun X(i: Int) = g.left + i * g.width() / (s.size - 1)
+            fun Y(v: Float) = g.bottom - (v - lo) / (hi - lo) * g.height()
+            val dash = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f; color = a(p.muted, .6f)
+                pathEffect = android.graphics.DashPathEffect(floatArrayOf(3f, 4f), 0f) }
+            c.drawLine(r.left, Y(goal), r.right, Y(goal), dash)
+            val path = Path().apply { s.forEachIndexed { i, v -> if (i == 0) moveTo(X(i), Y(v)) else lineTo(X(i), Y(v)) } }
+            c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.4f; color = p.accent
+                strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND })
+            fill.color = p.accent; c.drawCircle(X(s.size - 1), Y(last), 4f, fill)
+        }
+
+        /** Неделя: дни × уроки. Прошедшие бледнее, текущий ярко, замены красным, отменённые рамкой. */
+        fun week(r: RectF) {
+            val today = java.time.LocalDate.now()
+            var mon = today.with(java.time.DayOfWeek.MONDAY)
+            if (today.dayOfWeek.value >= 6) mon = mon.plusDays(7)
+            val names = listOf("ПН", "ВТ", "СР", "ЧТ", "ПТ")
+            val rows = (0 until 5).map { i ->
+                val date = mon.plusDays(i.toLong()).toString()
+                val cells = arrayOfNulls<String>(10)
+                var n = 0
+                info.lessons.filter { it.date == date && !it.isBreak }.forEach { x ->
+                    val pn = x.period.toIntOrNull()
+                    val k = if (pn != null && pn in 1..10) pn - 1 else n
+                    if (k > 9) return@forEach
+                    val v = when { x.removed -> "r"; x.start <= now && now < x.end -> "now"; x.end <= now -> "x"; x.changed -> "c"; else -> "n" }
+                    if (cells[k] == null || cells[k] == "r") cells[k] = v
+                    n = maxOf(n, k + 1)
+                }
+                Triple(names[i], date == today.toString(), cells.take(maxOf(n, 0)))
+            }
+            val cols = maxOf(1, rows.maxOf { it.third.size })
+            if (rows.all { it.third.isEmpty() }) return cell(r, "Неделя ещё не загружена", "")
+            val gap = 4f
+            val rh = (r.height() - gap * 4) / 5
+            val lab = paint(10f, p.muted, true, p.mono)
+            val lw = 26f
+            val cw = (r.width() - lw - gap * (cols - 1)) / cols
+            rows.forEachIndexed { ri, (name, isToday, cells) ->
+                val y = r.top + ri * (rh + gap)
+                lab.color = if (isToday) p.accent else p.muted
+                line(c, name, r.left, y + (rh - lineH(lab)) / 2, lw, lab)
+                val ch = min(rh, 22f); val cy = y + (rh - ch) / 2
+                for (ci in 0 until cols) {
+                    val v = cells.getOrNull(ci) ?: continue
+                    val x = r.left + lw + ci * (cw + gap)
+                    val box = RectF(x, cy, x + cw, cy + ch)
+                    when (v) {
+                        "x" -> { fill.color = a(p.accent, .35f); c.drawRoundRect(box, 4f, 4f, fill) }
+                        "now" -> { fill.color = p.accent; c.drawRoundRect(box, 4f, 4f, fill) }
+                        "c" -> { fill.color = p.red; c.drawRoundRect(box, 4f, 4f, fill) }
+                        "r" -> c.drawRoundRect(RectF(box.left + .75f, box.top + .75f, box.right - .75f, box.bottom - .75f), 4f, 4f,
+                            Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f; color = p.red })
+                        else -> { fill.color = p.track; c.drawRoundRect(box, 4f, 4f, fill) }
+                    }
+                }
             }
         }
 

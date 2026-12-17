@@ -73,11 +73,15 @@
       <div class="block wgb" id="wgBlock">
         <div class="seg" id="wgSize"><button data-v="large" class="on">4×4</button><button data-v="medium">4×2</button><button data-v="small">2×2</button></div>
         <div class="wg-stage" id="wgPrev"></div>
-        <small class="note">Тапни слот на превью, потом блок ниже — он встанет туда. Размер на экране меняешь, растягивая виджет.</small>
+        <small class="note"><span id="wgSizeNote"></span> Тапни слот на превью, потом блок ниже — он встанет туда.</small>
+        <div class="wg-opt-h" id="wgLayoutH">Раскладка</div><div class="wg-lays" id="wgLayout"></div>
+        <div class="wg-opt-h">Готовые наборы</div><div class="wg-opts" id="wgPresets"></div>
         <div class="wg-opt-h">Стиль</div><div class="wg-opts" data-wk="style"></div>
         <div class="wg-opt-h wg-bh"><span>Блоки</span><button type="button" class="wg-swap" id="wgSwap">⇄ Поменять верх местами</button></div>
         <div class="wg-blocks" id="wgBlocks"></div>
+        <div class="wg-opt-h" id="wgCountH">Кольцо и таймер считают</div><div class="seg" id="wgCount"></div>
       </div>
+      <button class="block menu-row sb-open" id="wgStandby" type="button"><b>Режим ожидания</b><small>Телефон лёжа на зарядке: большие часы и урок. Экран не гаснет.</small></button>
     </section>
 
     <section class="view" id="view-settings" data-view="settings" hidden>

@@ -1,15 +1,21 @@
 // Конструктор виджета: превью в настройках. Повторяет android WidgetArt.kt и iOS UrokiWidget.swift.
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-export const WIDGET_DEFAULT = { style: "clean", tl: "lesson", tr: "ring", table: "next" };
-export const W_STYLES = [["clean", "Чистый"], ["glass", "Стекло"], ["gradient", "Градиент"], ["board", "Табло"], ["light", "Светлый"], ["ocean", "Океан"], ["mint", "Мята"], ["neon", "Неон"], ["sunset", "Закат"], ["paper", "Бумага"], ["purr", "Purr"]];
-export const W_TOPS = [["lesson", "Текущий урок"], ["ring", "Кольцо «осталось»"], ["countdown", "До звонка"], ["none", "Пусто"]];
-export const W_TABLES = [["next", "Следующие уроки"], ["days", "Сегодня | Завтра"], ["stats", "Показатели"], ["bells", "Звонки"], ["none", "Без таблицы"]];
+export const WIDGET_DEFAULT = { style: "clean", tl: "lesson", tr: "ring", table: "next", count: "bell" };
+export const W_STYLES = [["clean", "Чистый"], ["glass", "Стекло"], ["gradient", "Градиент"], ["board", "Табло"], ["light", "Светлый"], ["ocean", "Океан"], ["mint", "Мята"], ["neon", "Неон"], ["sunset", "Закат"], ["paper", "Бумага"], ["purr", "Purr"], ["pribor", "Приборы"]];
+export const W_TOPS = [["lesson", "Текущий урок"], ["ring", "Кольцо «осталось»"], ["countdown", "До звонка"], ["day", "Линия дня"], ["route", "Маршрут"], ["none", "Пусто"]];
+export const W_TABLES = [["next", "Следующие уроки"], ["days", "Сегодня | Завтра"], ["stats", "Показатели"], ["bells", "Звонки"], ["avg", "График среднего"], ["week", "Неделя"], ["none", "Без таблицы"]];
+export const W_COUNTS = [["bell", "До звонка"], ["day", "До конца дня"]];
+/** Раскладки: сколько блоков сверху и есть ли низ. */
+export const W_LAYOUTS = [["1", "1"], ["2", "1+1"], ["1+1", "1 + низ"], ["2+1", "2 + низ"]];
+export const layoutOf = (cfg) => `${[cfg.tl, cfg.tr].filter((b) => b !== "none").length || 1}${cfg.table !== "none" ? "+1" : ""}`;
 
-export function widgetCfg(settings) {
-  const w = settings.widget || {};
+/** Настройки виджета. У каждого размера свои (widget.per[kind]), иначе — общие. */
+export function widgetCfg(settings, kind) {
+  const w0 = settings.widget || {};
+  const w = { ...w0, ...((kind && w0.per && w0.per[kind]) || {}) };
   const pick = (k, list) => (list.some(([v]) => v === w[k]) ? w[k] : WIDGET_DEFAULT[k]);
-  return { style: pick("style", W_STYLES), tl: pick("tl", W_TOPS), tr: pick("tr", W_TOPS), table: pick("table", W_TABLES) };
+  return { style: pick("style", W_STYLES), tl: pick("tl", W_TOPS), tr: pick("tr", W_TOPS), table: pick("table", W_TABLES), count: pick("count", W_COUNTS) };
 }
 
 // Пример, когда расписания ещё нет (и для картинок вариантов)
@@ -32,7 +38,29 @@ export function sampleCtx(now = new Date()) {
   const day = [prev, nowL, n3, n4];
   const tom = [L(1, [8, 30], [10, 0], "Programmeerimine II", "A-214", {}, 1), L(2, [10, 10], [11, 40], "Andmebaasisüsteemid", "B-105", {}, 1), L(3, [12, 10], [13, 40], "Geograafia", "C-302", {}, 1)];
   return { dayLabel: () => "Сегодня", st: { mode: "now", lesson: nowL, index: 1, lessons: day, rest: [n3, n4] }, nextDay: tom, nextDayLabel: "Завтра", now: d, stats: { avg: "3,76", miss: "2,4 %", missSub: "10 из 412" },
+    avgSeries: [3.4, 3.5, 3.45, 3.6, 3.55, 3.62, 3.7, 3.68, 3.74, 3.76],
+    week: sampleWeek(d),
     bells: [["8:30", "9:15"], ["9:15", "10:00"], ["10:15", "11:00"], ["11:00", "11:45"], ["12:00", "12:45"], ["12:45", "13:30"], ["13:45", "14:30"], ["14:30", "15:15"], ["15:30", "16:15"], ["16:15", "17:00"]].map(([a, b], i) => ({ name: String(i + 1), s: a, e: b })) };
+}
+
+function sampleWeek(d) {
+  const wd = (d.getDay() + 6) % 7; const nowP = 2;
+  const plan = [[1, 1, 1, 1, 0, 0], [1, 1, 1, 1, 1, 1], [1, 1, "c", 1, 0, 0], [1, 1, 1, 1, 1, 0], [1, "r", 1, 1, 0, 0]];
+  return ["ПН", "ВТ", "СР", "ЧТ", "ПТ"].map((lab, i) => ({ lab, today: i === Math.min(wd, 4), cells: plan[i].map((x, p) =>
+    !x ? "" : x === "r" ? "r" : i < Math.min(wd, 4) || (i === Math.min(wd, 4) && p < nowP - 1) ? "x" : i === Math.min(wd, 4) && p === nowP - 1 ? "now" : x === "c" ? "c" : "n") }));
+}
+
+/** Куда считать кольцо и таймер: до звонка или до конца учебного дня. */
+function target(c) {
+  const { st, now } = c; const l = st.lesson;
+  if (c.count === "day" && st.lessons && st.lessons.length) {
+    const today = st.lessons.filter((x) => !x.isBreak && !x.removed && x.start && x.start.toDateString() === l.start.toDateString());
+    if (today.length) {
+      const s = today[0].start, e = today[today.length - 1].end;
+      return { t: now < s ? s : e, frac: now < s ? 0 : Math.min(1, Math.max(0, (now - s) / Math.max(1, e - s))), day: now >= s, cap: now < s ? "до уроков" : "до конца дня" };
+    }
+  }
+  return { t: st.mode === "now" ? l.end : l.start, frac: st.mode === "now" ? Math.min(1, Math.max(0, (now - l.start) / Math.max(1, l.end - l.start))) : 0, day: false, cap: st.mode === "now" ? "мин" : "до урока" };
 }
 
 const minsTo = (t, now) => Math.max(0, Math.ceil((t - now) / 60e3));
@@ -42,11 +70,12 @@ const timeRoom = (l) => `${l.startText}–${l.endText}${l.room ? " · " + esc(l.
 function ring(c, size) {
   const { st, now } = c; const l = st.lesson;
   const sw = size * 0.09, r = size / 2 - sw / 2 - 1, circ = 2 * Math.PI * r, h = size / 2;
-  const frac = st.mode === "now" ? Math.min(1, Math.max(0, (now - l.start) / Math.max(1, l.end - l.start))) : 0;
-  const m = minsTo(st.mode === "now" ? l.end : l.start, now);
-  const [num, cap] = st.mode === "now" ? [m, "мин"] : m < 100 ? [m, "до урока"] : [l.startText, "начало"];
+  const tg = target(c); const frac = tg.frac;
+  const m = minsTo(tg.t, now);
+  const hm = (x) => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, "0")}`;
+  const [num, cap] = tg.day ? [m >= 60 ? hm(m) : m, m >= 60 ? "ч до конца" : "мин до конца"] : st.mode === "now" ? [m, "мин"] : m < 100 ? [m, "до урока"] : [l.startText, "начало"];
   let marks;
-  if (c.style === "board") {
+  if (c.style === "board" || c.style === "pribor") {
     marks = Array.from({ length: 30 }, (_, i) => {
       const a = (i / 30) * 2 * Math.PI - Math.PI / 2, r1 = r - sw / 2, r2 = r + sw / 2;
       return `<line x1="${(h + r1 * Math.cos(a)).toFixed(1)}" y1="${(h + r1 * Math.sin(a)).toFixed(1)}" x2="${(h + r2 * Math.cos(a)).toFixed(1)}" y2="${(h + r2 * Math.sin(a)).toFixed(1)}" stroke="${i < 30 * frac ? "var(--wacc)" : "var(--wtrack)"}" stroke-width="${Math.max(2, size * 0.025)}" stroke-linecap="round"/>`;
@@ -63,12 +92,13 @@ const BELL = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke
 
 function countdown(c, h, w = 0) {
   const { st, now } = c; const l = st.lesson;
-  const sec = Math.max(0, Math.round(((st.mode === "now" ? l.end : l.start) - now) / 1000));
+  const tg = target(c);
+  const sec = Math.max(0, Math.round((tg.t - now) / 1000));
   const p2 = (n) => String(n).padStart(2, "0");
   const txt = sec >= 3600 ? `${Math.floor(sec / 3600)}:${p2(Math.floor(sec / 60) % 60)}:${p2(sec % 60)}` : `${Math.floor(sec / 60)}:${p2(sec % 60)}`;
   const bell = w > 200 ? Math.min(h * 0.62, 58) : 0;
   const size = Math.max(18, Math.min(h * 0.5, (w - (bell ? bell + 12 : 0)) * 0.3 || h * 0.42));
-  return `<div class="wg-cd"><div><small style="font-size:${Math.min(15, Math.max(12, h * 0.11))}px">${st.mode === "now" ? "До звонка" : "До урока"}</small><b style="font-size:${size}px">${txt}</b></div>${bell ? `<span class="wg-bellbtn" style="width:${bell}px;height:${bell}px;border-radius:${bell * 0.3}px">${BELL}</span>` : ""}</div>`;
+  return `<div class="wg-cd"><div><small style="font-size:${Math.min(15, Math.max(12, h * 0.11))}px">${tg.day ? "До конца дня" : st.mode === "now" ? "До звонка" : "До урока"}</small><b style="font-size:${size}px">${txt}</b></div>${bell ? `<span class="wg-bellbtn" style="width:${bell}px;height:${bell}px;border-radius:${bell * 0.3}px">${BELL}</span>` : ""}</div>`;
 }
 
 function lesson(c, h) {
@@ -83,7 +113,43 @@ function lesson(c, h) {
     <span class="mono" style="font-size:${12 * k}px">${timeRoom(l)}</span>${l.changed ? `<span class="red" style="font-size:${12 * k}px">замена</span>` : ""}</div>`;
 }
 
-const block = (c, b, h, side, w) => (b === "ring" ? ring(c, side) : b === "countdown" ? countdown(c, h, w) : lesson(c, h));
+/** Линия дня: уроки сегодня отрезками, закрашено прошедшее. */
+function dayLine(c, h, w = 300) {
+  const { st, now } = c; const l = st.lesson;
+  const day = (st.lessons || []).filter((x) => !x.isBreak && !x.removed && x.start && x.start.toDateString() === l.start.toDateString());
+  if (!day.length) return lesson(c, h);
+  const i = Math.max(0, day.indexOf(l));
+  const end = day[day.length - 1].end;
+  const left = minsTo(end, now);
+  const k = Math.min(1.3, Math.max(1, h / 110));
+  const segs = day.map((x) => {
+    const f = now >= x.end ? 1 : now <= x.start ? 0 : (now - x.start) / Math.max(1, x.end - x.start);
+    return `<i style="flex:${Math.max(1, (x.end - x.start) / 60e3)}"><i style="width:${(f * 100).toFixed(1)}%"></i></i>`;
+  }).join("");
+  const num = st.mode === "now" ? `урок ${i + 1} из ${day.length}` : now < day[0].start ? `${day.length} ${pl(day.length)} сегодня` : `дальше ${i + 1} из ${day.length}`;
+  return `<div class="wg-day"><small class="acc" style="font-size:${11 * k}px">ДЕНЬ</small><b style="font-size:${Math.min(26, 18 * k, w / 7.5)}px">${num}</b>
+    <div class="wg-segs" style="height:${Math.max(8, h * 0.09)}px">${segs}</div>
+    <span class="mono" style="font-size:${Math.min(12 * k, w / 16)}px">${now < day[0].start ? `${day[0].startText}–${day[day.length - 1].endText}` : `до ${day[day.length - 1].endText} · ${left >= 60 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} ч` : `${left} мин`}`}</span></div>`;
+}
+
+/** Маршрут: из какого кабинета в какой идти. */
+function route(c, h, w = 300) {
+  const { st, now } = c; const l = st.lesson;
+  const ls = (st.lessons || []).filter((x) => !x.isBreak && !x.removed);
+  const i = ls.indexOf(l);
+  const from = st.mode === "now" ? l : ls[i - 1] && ls[i - 1].start.toDateString() === l.start.toDateString() ? ls[i - 1] : null;
+  const to = st.mode === "now" ? (st.rest || []).find((x) => !x.isBreak && !x.removed) : l;
+  const k = Math.min(1.3, Math.max(1, h / 110));
+  if (!to) return lesson(c, h);
+  const gap = from ? minsTo(to.start, from.end) : 0;
+  const big = Math.min(30, 20 * k, w / (((from && from.room) || "—").length + (to.room || "—").length + 3) / 0.62);
+  return `<div class="wg-route"><small class="acc" style="font-size:${11 * k}px">${st.mode === "now" ? "ПОТОМ ИДТИ" : "ИДТИ"}</small>
+    <div class="wg-rt" style="font-size:${big}px"><b class="mono${from ? "" : " dim"}">${esc((from && from.room) || "—")}</b><i>→</i><b class="mono">${esc(to.room || "—")}</b></div>
+    <span style="font-size:${12 * k}px">${subj(to)}</span><span class="mono" style="font-size:${Math.min(12 * k, w / 15)}px">${to.startText}${gap > 0 && from ? ` · перемена ${gap} мин` : ""}</span></div>`;
+}
+const pl = (n) => (n % 10 === 1 && n % 100 !== 11 ? "урок" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "урока" : "уроков");
+
+const block = (c, b, h, side, w) => (b === "ring" ? ring(c, side) : b === "countdown" ? countdown(c, h, w) : b === "day" ? dayLine(c, h, w) : b === "route" ? route(c, h, w) : lesson(c, h));
 
 export function topHTML(c, cfg, w, h, edit = false) {
   const compact = (b) => b === "ring" || b === "countdown";
@@ -113,6 +179,26 @@ export function tableHTML(c, cfg, w, h, cols = 2) {
   const grid = (inner, cols2, rows, tpl) => `<div class="wg-grid" style="grid-template-columns:${tpl || `repeat(${cols2},1fr)`};grid-template-rows:repeat(${rows},1fr);height:100%">${inner}</div>`;
   const { st } = c;
   if (cfg.table === "none") return "";
+  if (cfg.table === "avg") {
+    const s = (c.avgSeries || []).filter((x) => typeof x === "number");
+    if (s.length < 2) return `<div class="wg-tab" style="height:${h}px">${cell("Оценок пока мало", "график появится позже")}</div>`;
+    const goal = 3.7, lo = Math.min(goal, ...s) - 0.1, hi = Math.max(goal, ...s) + 0.1;
+    const gw = w, gh = Math.max(20, h - 34);
+    const X = (i) => (i / (s.length - 1)) * (gw - 6) + 3, Y = (v) => gh - 3 - ((v - lo) / (hi - lo)) * (gh - 6);
+    const pts = s.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
+    const last = s[s.length - 1], d = last - s[0];
+    const f = (x) => x.toFixed(2).replace(/0$/, "").replace(".", ",");
+    return `<div class="wg-tab wg-avg" style="height:${h}px"><div class="wg-avgh"><small class="lab">СРЕДНИЙ БАЛЛ</small><b class="mono">${f(last)}</b><span class="mono ${d >= 0 ? "up" : "red"}">${d >= 0 ? "▲" : "▼"} ${f(Math.abs(d))}</span><small class="lab" style="margin-left:auto">цель 3,7</small></div>
+      <svg width="${gw}" height="${gh}" viewBox="0 0 ${gw} ${gh}"><line x1="0" x2="${gw}" y1="${Y(goal).toFixed(1)}" y2="${Y(goal).toFixed(1)}" stroke="var(--wmuted)" stroke-dasharray="3 4" stroke-width="1" opacity=".6"/>
+      <polyline points="${pts}" fill="none" stroke="var(--wacc)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(s.length - 1).toFixed(1)}" cy="${Y(last).toFixed(1)}" r="4" fill="var(--wacc)"/></svg></div>`;
+  }
+  if (cfg.table === "week") {
+    const wk = c.week || [];
+    if (!wk.length) return `<div class="wg-tab" style="height:${h}px">${cell("Неделя ещё не загружена", "")}</div>`;
+    const n = Math.max(1, ...wk.map((d) => d.cells.length));
+    const rh = (h - 4 * (wk.length - 1)) / wk.length;
+    return `<div class="wg-tab wg-week" style="height:${h}px;gap:4px">${wk.map((d) => `<div class="wg-wr${d.today ? " today" : ""}" style="height:${rh}px"><small class="lab">${esc(d.lab)}</small>${Array.from({ length: n }, (_, i) => `<i class="m-${d.cells[i] || "e"}"></i>`).join("")}</div>`).join("")}</div>`;
+  }
   if (cfg.table === "bells") {
     // расписание звонков школы, первые 10 уроков (2 колонки × 5 рядов)
     const mins = (t) => { const [a, b] = String(t).split(":").map(Number); return (a || 0) * 60 + (b || 0); };
@@ -131,7 +217,6 @@ export function tableHTML(c, cfg, w, h, cols = 2) {
   if (cfg.table === "stats") {
     const rest = st.rest.filter((x) => !x.isBreak);
     const left = rest.length + (st.mode === "now" ? 0 : 1);
-    const pl = (n) => (n % 10 === 1 && n % 100 !== 11 ? "урок" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "урока" : "уроков");
     const last = st.lessons[st.lessons.length - 1];
     const items = [
       ["ДАЛЬШЕ", rest[0] ? subj(rest[0]) : "—", rest[0] ? rest[0].startText + (rest[0].changed ? " · замена" : "") : "последний"],
@@ -167,9 +252,9 @@ export function tableHTML(c, cfg, w, h, cols = 2) {
 export function widgetHTML(cfg, c, kind = "large", photo = null, edit = false) {
   const [W, H] = { large: [340, 360], medium: [340, 160], small: [160, 160] }[kind];
   const pad = 16, iw = W - pad * 2, ih = H - pad * 2;
-  c = { ...c, style: cfg.style };
+  c = { ...c, style: cfg.style, count: cfg.count };
   let inner;
-  const tableSlot = (hh) => `<div class="wg-slot" data-slot="table" data-lab="таблица" style="height:${hh}px">${cfg.table === "none" ? `<div class="wg-empty">+</div>` : tableHTML(c, cfg, iw, hh)}</div>`;
+  const tableSlot = (hh) => `<div class="wg-slot" data-slot="table" data-lab="низ" style="height:${hh}px">${cfg.table === "none" ? `<div class="wg-empty">+</div>` : tableHTML(c, cfg, iw, hh)}</div>`;
   if (kind === "small") {
     const b = [cfg.tr, cfg.tl].find((x) => x === "ring" || x === "countdown");
     const l = c.st.lesson;
@@ -189,8 +274,9 @@ export function widgetHTML(cfg, c, kind = "large", photo = null, edit = false) {
     const th = Math.min(ih * 0.36, 130);
     inner = topHTML(c, cfg, iw, th) + `<div style="height:14px"></div>` + tableHTML(c, cfg, iw, ih - th - 14);
   }
-  const bg = photo ? ` style="background-image:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.55)),url(${photo})"` : "";
-  return `<div class="wg wg-${cfg.style}${photo ? " wg-photo" : ""}${edit ? " wg-edit" : ""}" style="width:${W}px;height:${H}px"${bg}><div class="wg-in">${inner}</div></div>`;
+  // одно style-атрибутом: второй браузер молча выкидывает, и фото не видно
+  const bg = photo ? `;background-image:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.55)),url(${photo})` : "";
+  return `<div class="wg wg-${cfg.style}${photo ? " wg-photo" : ""}${edit ? " wg-edit" : ""}" style="width:${W}px;height:${H}px${bg}"><div class="wg-in">${inner}</div></div>`;
 }
 
 /** Уменьшает крупное название урока, если оно не влезает в две строки. */
