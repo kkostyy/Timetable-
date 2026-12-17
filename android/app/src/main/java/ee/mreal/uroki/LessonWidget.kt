@@ -48,6 +48,17 @@ class LessonWidget : AppWidgetProvider() {
             scheduleTick(ctx)
         }
 
+        /** Виджеты «Уроки» на экране: id и форма (small, medium, large, wide, tall). */
+        fun placed(ctx: Context): List<Pair<Int, String>> {
+            val mgr = AppWidgetManager.getInstance(ctx)
+            return mgr.getAppWidgetIds(ComponentName(ctx, LessonWidget::class.java)).map { id ->
+                val o = mgr.getAppWidgetOptions(id)
+                val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).takeIf { it > 0 } ?: 320
+                val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).takeIf { it > 0 } ?: 170
+                id to WidgetArt.kindOf(w.toFloat(), h.toFloat())
+            }
+        }
+
         fun update(ctx: Context, mgr: AppWidgetManager, id: Int) {
             val o = mgr.getAppWidgetOptions(id)
             // В портретной ориентации ширина — минимальная, высота — максимальная
@@ -55,7 +66,7 @@ class LessonWidget : AppWidgetProvider() {
             val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).takeIf { it > 0 } ?: 170
             val repo = Repo(ctx)
             val v = RemoteViews(ctx.packageName, R.layout.widget_canvas)
-            v.setImageViewBitmap(R.id.img, WidgetArt.render(ctx, repo, info(ctx, repo), w.toFloat(), h.toFloat()))
+            v.setImageViewBitmap(R.id.img, WidgetArt.render(ctx, repo, info(ctx, repo), w.toFloat(), h.toFloat(), id = id))
             val t = WidgetArt.timer
             if (t != null && Build.VERSION.SDK_INT >= 31) {
                 val dip = android.util.TypedValue.COMPLEX_UNIT_DIP
@@ -113,7 +124,7 @@ class LessonWidget : AppWidgetProvider() {
             val boundary = (if (st.now) st.lesson.end else st.lesson.start) + 1000
             // Кольцо и отсчёт показывают минуты — тогда обновляем раз в минуту, пока до урока меньше 100 минут
             // у каждого размера свои блоки: живой хотя бы один — тикаем раз в минуту
-            val live = listOf("large", "medium", "small").any { WidgetArt.Cfg.from(repo.settings, it).live } &&
+            val live = placed(ctx).any { (wid, kind) -> WidgetArt.Cfg.from(repo.settings, WidgetArt.sizeOf(kind), wid).live } &&
                 (st.now || st.lesson.start - System.currentTimeMillis() < 100 * 60_000L)
             val nextMin = (System.currentTimeMillis() / 60_000 + 1) * 60_000 + 500
             val at = if (live) minOf(boundary, nextMin) else boundary

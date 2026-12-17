@@ -35,19 +35,25 @@ object WidgetArt {
         val count: String = "bell",
         /** Как менялся средний балл (для графика). */
         val avgSeries: List<Float> = emptyList(),
+        /** Ещё нижние блоки для раскладок 2+2 и 1+3. */
+        val t2: String = "none", val t3: String = "none",
     ) {
+        /** Нижние блоки по порядку. */
+        val bottoms get() = if (table == "none") emptyList() else listOf(table, t2, t3).filter { it != "none" }
         val live get() = listOf(tl, tr).any { it == "ring" || it == "countdown" || it == "day" }
         companion object {
-            val STYLES = setOf("clean", "glass", "gradient", "board", "light", "ocean", "mint", "neon", "sunset", "paper", "purr", "pribor")
+            val STYLES = setOf("clean", "glass", "gradient", "board", "light", "ocean", "mint", "neon", "sunset", "paper", "purr", "pribor", "forest")
             val TOPS = setOf("lesson", "ring", "countdown", "day", "route", "none")
-            val TABLES = setOf("next", "days", "stats", "bells", "avg", "week", "none")
+            val TABLES = setOf("next", "days", "stats", "bells", "avg", "week", "agenda", "none")
             /** size: large | medium | small — у каждого размера свои настройки (widget.per), иначе общие. */
-            fun from(s: JSONObject, size: String? = null): Cfg {
+            /** Порядок: свои у виджета (inst[id]) → свои у размера (per[size]) → общие. */
+            fun from(s: JSONObject, size: String? = null, id: Int? = null): Cfg {
                 val w0 = s.optJSONObject("widget") ?: JSONObject()
                 val per = size?.let { w0.optJSONObject("per")?.optJSONObject(it) }
+                val inst = id?.let { w0.optJSONObject("inst")?.optJSONObject(it.toString()) }
                 val st = s.optJSONObject("widgetStats") ?: JSONObject()
-                fun pick(k: String, d: String, ok: Set<String>) =
-                    per?.optString(k)?.takeIf { it in ok } ?: w0.optString(k).takeIf { it in ok } ?: d
+                fun pick(k: String, d: String, ok: Set<String>) = inst?.optString(k)?.takeIf { it in ok }
+                    ?: per?.optString(k)?.takeIf { it in ok } ?: w0.optString(k).takeIf { it in ok } ?: d
                 val ser = s.optJSONArray("widgetAvg")
                 return Cfg(
                     pick("style", "clean", STYLES), pick("tl", "lesson", TOPS), pick("tr", "ring", TOPS), pick("table", "next", TABLES),
@@ -55,6 +61,7 @@ object WidgetArt {
                     st.optString("avg").ifBlank { "—" }, st.optString("miss").ifBlank { "—" }, st.optString("missSub"),
                     pick("count", "bell", setOf("bell", "day")),
                     if (ser == null) emptyList() else (0 until ser.length()).map { ser.optDouble(it, Double.NaN).toFloat() }.filter { !it.isNaN() },
+                    pick("t2", "none", TABLES), pick("t3", "none", TABLES),
                 )
             }
         }
@@ -113,6 +120,8 @@ object WidgetArt {
                 c("#D64545"), c("#111111"), c("#333333"), c("#F4F1EA"), 0, serif = true)
             "pribor" -> Pal(Color.BLACK, Color.BLACK, Color.WHITE, c("#8E8E93"), c("#FF9F0A"), c("#FF9F0A"), c("#2C2C2E"), c("#1C1C1E"),
                 c("#FF453A"), c("#FF9F0A"), c("#FFB340"), Color.BLACK, c("#1C1C1E"), ticks = true)
+            "forest" -> Pal(a(c("#141E16"), .92f), a(c("#060A08"), .95f), Color.WHITE, a(Color.WHITE, .55f), c("#4ADE80"), c("#22C55E"),
+                a(Color.WHITE, .14f), a(Color.WHITE, .1f), c("#FF8B85"), c("#2F8F5B"), c("#1E5A3A"), Color.WHITE, a(Color.WHITE, .08f))
             "purr" -> Pal(a(c("#141417"), .86f), a(c("#141417"), .86f), c("#F2F2F4"), c("#A1A1A8"), c("#F4F4F6"), c("#A9A9B2"),
                 a(Color.WHITE, .08f), a(Color.WHITE, .05f), c("#FF8B85"), c("#F4F4F6"), c("#A9A9B2"), c("#111113"), a(Color.WHITE, .08f))
             else -> Pal(t.card, t.card, t.text, t.muted, t.accent, darker(t.accent, .85f), a(Color.WHITE, .08f), a(Color.WHITE, .05f),
@@ -160,21 +169,15 @@ object WidgetArt {
     }
 
     // ---------- главное ----------
-    fun render(ctx: Context, repo: Repo, info: Info, wDp: Float, hDp: Float, now: Long = System.currentTimeMillis()): Bitmap {
+    fun render(ctx: Context, repo: Repo, info: Info, wDp: Float, hDp: Float, now: Long = System.currentTimeMillis(), id: Int? = null): Bitmap {
         val k = min(ctx.resources.displayMetrics.density, 2.25f)
         val w = wDp.coerceIn(80f, 600f); val h = hDp.coerceIn(40f, 640f)
         val bmp = Bitmap.createBitmap((w * k).toInt(), (h * k).toInt(), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.scale(k, k)
         timer = null
-        val kind = when {
-            h < 100 -> "wide"
-            w < 220 && h >= 250 -> "tall"
-            w < 220 -> "small"
-            h >= 250 -> "large"
-            else -> "medium"
-        }
-        val cfg = Cfg.from(repo.settings, sizeOf(kind))
+        val kind = kindOf(w, h)
+        val cfg = Cfg.from(repo.settings, sizeOf(kind), id)
         val photo = if (cfg.photo) loadPhoto(repo, kind) else null
         val p = palette(cfg.style, repo.theme, photo != null)
         serif = p.serif
@@ -211,26 +214,35 @@ object WidgetArt {
         when (kind) {
             "wide" -> d.wide(r)
             "small" -> d.small(r)
-            "medium" -> if (cfg.tl == "none" && cfg.tr == "none" && cfg.table != "none") d.table(r, 2) else d.top(r)
+            "medium" -> if (cfg.tl == "none" && cfg.tr == "none" && cfg.table != "none") d.bottom(r, 2) else d.top(r)
             else -> {
                 val cols = if (kind == "tall") 1 else 2
                 when {
-                    cfg.tl == "none" && cfg.tr == "none" -> if (cfg.table == "none") d.top(r) else d.table(r, cols)
+                    cfg.tl == "none" && cfg.tr == "none" -> if (cfg.table == "none") d.top(r) else d.bottom(r, cols)
                     cfg.table == "none" -> d.top(r)
                     kind == "tall" -> {
                         val th = min(r.height() * 0.42f, 150f)
                         d.small(RectF(r.left, r.top, r.right, r.top + th))
-                        d.table(RectF(r.left, r.top + th + 12, r.right, r.bottom), 1)
+                        d.bottom(RectF(r.left, r.top + th + 12, r.right, r.bottom), 1)
                     }
                     else -> {
                         val th = min(r.height() * 0.36f, 130f)
                         d.top(RectF(r.left, r.top, r.right, r.top + th))
-                        d.table(RectF(r.left, r.top + th + 14, r.right, r.bottom), cols)
+                        d.bottom(RectF(r.left, r.top + th + 14, r.right, r.bottom), cols)
                     }
                 }
             }
         }
         return bmp
+    }
+
+    /** Форма виджета по размеру в dp. */
+    fun kindOf(w: Float, h: Float) = when {
+        h < 100 -> "wide"
+        w < 220 && h >= 250 -> "tall"
+        w < 220 -> "small"
+        h >= 250 -> "large"
+        else -> "medium"
     }
 
     /** Какие настройки конструктора у этого размера: узкий высокий — как большой, низкий широкий — как средний. */
@@ -520,9 +532,11 @@ object WidgetArt {
             val hh = (lab?.let { lineH(it) } ?: 0f) + lineH(tp) + if (sub.isNotEmpty()) lineH(sp) else 0f
             var y = r.top + (r.height() - hh) / 2
             val w = r.width() - px * 2
+            c.save(); c.clipRect(r.left + px, r.top, r.right - px, r.bottom)
             if (lab != null && label != null) y += line(c, label, r.left + px, y, w, lab)
             y += line(c, if (p.mono) title.uppercase() else title, r.left + px, y, w, tp)
             if (sub.isNotEmpty()) line(c, sub, r.left + px, y, w, sp)
+            c.restore()
         }
 
         fun grid(r: RectF, cols: Int, rows: Int, gap: Float = 6f, weights: List<Float> = List(cols) { 1f }, f: (RectF, Int, Int) -> Unit) {
@@ -540,12 +554,24 @@ object WidgetArt {
 
         fun rowsFor(r: RectF, min: Float = 36f) = (r.height() / min).toInt().coerceIn(1, 3)
 
-        fun table(r: RectF, cols: Int) {
-            when (cfg.table) {
+        /** Низ: один блок на всю ширину или 2–3 колонки. */
+        fun bottom(r: RectF, cols: Int) {
+            val list = cfg.bottoms
+            if (list.size <= 1) return table(r, cols)
+            val gap = 10f
+            val gw = (r.width() - gap * (list.size - 1)) / list.size
+            list.forEachIndexed { i, b ->
+                table(RectF(r.left + i * (gw + gap), r.top, r.left + i * (gw + gap) + gw, r.bottom), 1, b)
+            }
+        }
+
+        fun table(r: RectF, cols: Int, which: String = cfg.table) {
+            when (which) {
                 "days" -> days(r, cols)
                 "stats" -> stats(r, cols)
                 "bells" -> bells(r, cols)
                 "avg" -> avgChart(r)
+                "agenda" -> agenda(r)
                 "week" -> week(r)
                 "none" -> {}
                 else -> next(r, cols)
@@ -625,13 +651,13 @@ object WidgetArt {
             val hh = lineH(big)
             val base = r.top - big.fontMetrics.ascent
             var x = r.left
-            val lw = lab.measureText("СРЕДНИЙ БАЛЛ")
-            c.drawText("СРЕДНИЙ БАЛЛ", x, base, lab); x += lw + 8
+            val wide = r.width() >= 230
+            if (wide) { c.drawText("СРЕДНИЙ БАЛЛ", x, base, lab); x += lab.measureText("СРЕДНИЙ БАЛЛ") + 8 }
             c.drawText(f(last), x, base, big); x += big.measureText(f(last)) + 8
             val dp = paint(11f, if (d >= 0) Color.parseColor("#30D158") else p.red, true, true)
             c.drawText((if (d >= 0) "▲ " else "▼ ") + f(kotlin.math.abs(d)), x, base, dp)
             val gl = "цель 3,7"
-            c.drawText(gl, r.right - lab.measureText(gl), base, lab)
+            if (wide) c.drawText(gl, r.right - lab.measureText(gl), base, lab)
             val g = RectF(r.left + 3, r.top + hh + 8, r.right - 3, r.bottom - 3)
             fun X(i: Int) = g.left + i * g.width() / (s.size - 1)
             fun Y(v: Float) = g.bottom - (v - lo) / (hi - lo) * g.height()
@@ -690,6 +716,65 @@ object WidgetArt {
                     }
                 }
             }
+        }
+
+        /** Повестка: слева день, отсчёт и кольцо со средним баллом, справа карточки уроков. */
+        fun agenda(r: RectF) {
+            val tg = target()
+            val m = minsTo(tg.t)
+            val start = java.util.Calendar.getInstance().apply { timeInMillis = l.start }
+            val wdays = listOf("Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб")
+            val dl = info.dayLabel(l.date)
+            val wd = if (dl != "Сегодня") dl else wdays[start.get(java.util.Calendar.DAY_OF_WEEK) - 1]
+            val lw = min(96f, r.width() * 0.3f)
+            var y = r.top
+            val sm = paint(17f, p.muted, mono = p.mono)
+            y += line(c, wd, r.left, y, lw, sm)
+            val big = paint(36f, p.text, true, p.mono)
+            y += line(c, "${start.get(java.util.Calendar.DAY_OF_MONTH)}", r.left, y - 2, lw, big)
+            val acc = paint(12f, p.accent, mono = true)
+            line(c, (if (st.now && !tg.day) "↘ " else "↗ ") + if (m >= 60) "${m / 60} ч ${m % 60} мин" else "$m мин", r.left, y + 4, lw + 8, acc)
+            // кольцо: средний балл, если он есть, иначе сколько прошло
+            val av = cfg.avg.replace(',', '.').toFloatOrNull()
+            val frac = if (av != null) ((av - 1) / 4).coerceIn(0f, 1f) else tg.frac
+            val rs = min(54f, r.height() * 0.36f)
+            val sw = rs * 0.13f
+            val o = RectF(r.left + sw / 2, r.bottom - rs + sw / 2, r.left + rs - sw / 2, r.bottom - sw / 2)
+            val sp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = sw; strokeCap = Paint.Cap.ROUND; color = p.track }
+            c.drawArc(o, 0f, 360f, false, sp)
+            sp.color = p.accent
+            if (frac > 0.005f) c.drawArc(o, -90f, 360f * frac, false, sp)
+            val num = if (av != null) "%.1f".format(java.util.Locale.US, av).replace('.', ',') else "${(frac * 100).toInt()}"
+            val np = paint(rs * 0.3f, p.text, true, true)
+            line(c, num, o.left - sw / 2, o.centerY() - lineH(np) / 2, rs, np, 1)
+            // карточки
+            val lx = r.left + lw + 12
+            val items = (listOf(l) + st.rest.filter { !it.isBreak && !it.removed }).sortedBy { it.start }.map { it to false } +
+                info.nextDay.map { it to true }
+            val ch = (r.height() / 2.6f).coerceIn(40f, 58f)
+            var cy = r.top
+            val tp = paint(15f, p.text, true, p.mono)
+            val mp = paint(12f, p.muted, mono = true)
+            if (items.isEmpty()) return cell(RectF(lx, r.top, r.right, r.top + ch), "Уроков больше нет", "")
+            c.save(); c.clipRect(lx, r.top, r.right, r.bottom)
+            for ((x, tom) in items) {
+                if (cy >= r.bottom) break
+                val box = RectF(lx, cy, r.right, cy + ch)
+                // нижняя карточка, которая не влезла, тает
+                val cut = box.bottom > r.bottom + 1
+                val alpha = if (cut) 0.45f else 1f
+                if (x === l && st.now) {
+                    fill.shader = LinearGradient(box.left, box.top, box.right, box.bottom, a(p.accent, .34f), a(p.accent, .12f), Shader.TileMode.CLAMP)
+                    c.drawRoundRect(box, 14f, 14f, fill); fill.shader = null
+                } else { fill.color = a(p.cell, Color.alpha(p.cell) / 255f * alpha); c.drawRoundRect(box, 14f, 14f, fill) }
+                tp.color = a(p.text, alpha); mp.color = a(p.muted, Color.alpha(p.muted) / 255f * alpha)
+                val hh = lineH(tp) + 2 + lineH(mp)
+                var ty = box.top + (ch - hh) / 2
+                ty += line(c, if (p.mono) subj(x).uppercase() else subj(x), box.left + 14, ty, box.width() - 28, tp) + 2
+                line(c, (if (tom) "${info.nextDayLabel} · " else "") + timeRoom(x), box.left + 14, ty, box.width() - 28, mp)
+                cy += ch + 6
+            }
+            c.restore()
         }
 
         fun plural(n: Int) = when {

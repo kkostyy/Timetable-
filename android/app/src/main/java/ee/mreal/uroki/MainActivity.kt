@@ -35,8 +35,17 @@ class MainActivity : ComponentActivity() {
     private val askNotif = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     @SuppressLint("SetJavaScriptEnabled")
+    @Volatile private var editWidget = -1
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val id = intent.getIntExtra("editWidget", -1)
+        if (id >= 0 && ::web.isInitialized) web.evaluateJavascript("window.__editWidget&&window.__editWidget($id)", null)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        editWidget = intent.getIntExtra("editWidget", -1)
         repo = Repo(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
@@ -191,6 +200,16 @@ class MainActivity : ComponentActivity() {
             if (!DiaryActivity.isAllowedStart(url)) return
             runOnUiThread { startActivity(Intent(this@MainActivity, DiaryActivity::class.java).putExtra("url", url)) }
         }
+
+        /** Виджеты на экране для конструктора: [{id, kind}], kind — large | medium | small. */
+        @JavascriptInterface
+        fun getWidgets(): String = org.json.JSONArray(LessonWidget.placed(this@MainActivity).map { (id, kind) ->
+            org.json.JSONObject().put("id", id).put("kind", WidgetArt.sizeOf(kind))
+        }).toString()
+
+        /** Какой виджет открыть в конструкторе (пришли из «Настроить виджет» на экране), -1 — никакой. */
+        @JavascriptInterface
+        fun takeEditWidget(): Int { val v = editWidget; editWidget = -1; return v }
 
         /** Режим ожидания: экран не гаснет, телефон лёжа, без панелей системы. */
         @JavascriptInterface

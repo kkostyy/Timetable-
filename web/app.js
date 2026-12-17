@@ -5,7 +5,7 @@ import {
 } from "./core.js";
 import { PRESETS, resolveTheme, applyTheme, gradOf } from "./theme.js";
 import { t, setLang, translateDom, translateText } from "./i18n.js";
-import { widgetCfg, widgetHTML, sampleCtx, fitWidgets, W_STYLES, W_TOPS, W_TABLES, W_COUNTS, W_LAYOUTS, layoutOf, WIDGET_DEFAULT } from "./widget.js";
+import { widgetCfg, widgetHTML, sampleCtx, fitWidgets, W_STYLES, W_TOPS, W_TABLES, W_COUNTS, W_LAYOUTS, layoutOf, bottomsOf, WIDGET_DEFAULT } from "./widget.js";
 
 const CHECK_MIN = 30;
 const $ = (s, r = document) => r.querySelector(s);
@@ -1133,7 +1133,7 @@ function go(v) {
   store.set("view", ["settings", "profile", "widget"].includes(v) ? "home" : ["dtasks", "dgrades", "dabs", "dstip", "dsubj"].includes(v) ? "diary" : v);
   closeSheet();
   if (v === "settings" || v === "profile") openSettings();
-  if (v === "widget") fillWidget();
+  if (v === "widget") { readPlaced(); fillWidget(); }
   if (v === "changes" && changesScope === "school") loadSchoolChanges(false);
   render();
   window.scrollTo({ top: 0 });
@@ -1298,46 +1298,65 @@ function widgetCtx(now) {
 }
 let wgSize = "large";
 let wgSlot = "tl";
-const WG_SLOT_NAME = { tl: "верх · слева", tr: "верх · справа", table: "низ" };
+const WG_SLOT_NAME = { tl: "верх · слева", tr: "верх · справа", table: "низ", t2: "низ 2", t3: "низ 3" };
 const WG_BLOCKS = [
   ...W_TOPS.filter(([v]) => v !== "none").map(([v, n]) => [v, n, "top"]),
   ...W_TABLES.filter(([v]) => v !== "none").map(([v, n]) => [v, n, "table"]),
 ];
-const WG_NEW = new Set(["day", "route", "avg", "week", "pribor"]);
+const WG_NEW = new Set(["day", "route", "avg", "week", "pribor", "agenda", "forest"]);
 // готовые наборы: стиль + блоки
 const WG_PRESETS = [
   ["Классика", { ...WIDGET_DEFAULT }],
+  ["Повестка", { style: "forest", tl: "none", tr: "none", table: "agenda", t2: "none", t3: "none", count: "bell" }],
   ["Приборы", { style: "pribor", tl: "ring", tr: "day", table: "week", count: "bell" }],
   ["Дорога", { style: "clean", tl: "route", tr: "countdown", table: "next", count: "bell" }],
   ["Учёба", { style: "paper", tl: "lesson", tr: "ring", table: "avg", count: "day" }],
 ];
-const wgCfg = () => widgetCfg(settings, wgSize);
+let wgInst = null; // id виджета на экране Android, который сейчас настраиваем
+let wgList = [];
+const wgCfg = () => widgetCfg(settings, wgSize, wgInst);
+const SIZE_NAME = { large: "4×4", medium: "4×2", small: "2×2" };
+/** Какие виджеты «Уроки» стоят на экране телефона (только Android). */
+function readPlaced() {
+  try { wgList = window.AndroidBridge && window.AndroidBridge.getWidgets ? JSON.parse(window.AndroidBridge.getWidgets() || "[]") : []; } catch { wgList = []; }
+  if (wgInst != null && !wgList.some((x) => x.id === wgInst)) wgInst = null;
+}
+window.__editWidget = (id) => {
+  readPlaced();
+  const w = wgList.find((x) => x.id === Number(id));
+  if (w) { wgInst = w.id; wgSize = w.kind; }
+  go("widget"); fillWidget();
+};
 function fillWidget() {
   const el = $("#wgBlock");
   if (!el) return;
   const cfg = wgCfg();
   const c = widgetCtx(new Date());
   const photo = cardBgUrl || null;
-  if (wgSize === "medium" && wgSlot === "table") wgSlot = "tl";
-  el.querySelector("#wgSize").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === wgSize));
+  if (wgSize === "medium" && wgSlot !== "tl" && wgSlot !== "tr" && (cfg.tl !== "none" || cfg.tr !== "none")) wgSlot = "tl";
+  if (!["tl", "tr", "table", "t2", "t3"].includes(wgSlot)) wgSlot = "tl";
+  el.querySelector("#wgSize").querySelectorAll("button").forEach((b) => b.classList.toggle("on", wgInst == null && b.dataset.v === wgSize));
+  $("#wgInst").hidden = !wgList.length;
+  $("#wgInst").innerHTML = wgList.length ? `<span class="wg-inst-h">${t("На экране")}</span>` + wgList.map((x, i) => `<button class="chip${wgInst === x.id ? " on" : ""}" data-inst="${x.id}" data-kind="${x.kind}">${t("Виджет")} ${i + 1} · ${SIZE_NAME[x.kind]}${widgetHasOwn(x.id) ? " •" : ""}</button>`).join("") : "";
   $("#wgPrev").innerHTML = widgetHTML(cfg, c, wgSize, photo, wgSize !== "small");
   $("#wgPrev").querySelectorAll(".wg-slot").forEach((x) => x.classList.toggle("sel", x.dataset.slot === wgSlot));
   // раскладка: у среднего нет низа, у маленького — один блок
-  const lays = wgSize === "small" ? [] : W_LAYOUTS.filter(([v]) => wgSize === "large" || !v.includes("+"));
+  const lays = wgSize === "small" ? [] : W_LAYOUTS.filter(([v]) => wgSize === "large" || !v.includes("+") || v === "0+1");
   const lay = layoutOf(cfg);
-  $("#wgLayout").innerHTML = lays.map(([v, name]) => `<button class="wg-lay${lay === v ? " on" : ""}" data-lay="${v}" aria-pressed="${lay === v}"><span class="wg-lay-i l${v.replace("+", "p")}"><i></i><i></i><i></i></span>${t(name)}</button>`).join("");
+  $("#wgLayout").innerHTML = lays.map(([v, name]) => `<button class="wg-lay${lay === v ? " on" : ""}" data-lay="${v}" aria-pressed="${lay === v}"><span class="wg-lay-i l${v.replace("+", "p")}"><i></i><i></i><i></i><i></i></span>${t(name)}</button>`).join("");
   $("#wgLayoutH").hidden = !lays.length;
   const timed = [cfg.tl, cfg.tr].some((b) => b === "ring" || b === "countdown");
   $("#wgCountH").hidden = !timed;
   $("#wgCount").hidden = !timed;
   $("#wgCount").innerHTML = W_COUNTS.map(([v, name]) => `<button class="${cfg.count === v ? "on" : ""}" data-cnt="${v}">${t(name)}</button>`).join("");
   $("#wgPresets").innerHTML = WG_PRESETS.map(([name, p], i) => `<button class="wg-opt" data-preset="${i}"><span class="wg-thumb large">${widgetHTML({ ...cfg, ...p }, c, "large", photo)}</span><span class="wg-name">${t(name)}</span></button>`).join("");
-  $("#wgSizeNote").textContent = t(`Настройки для размера ${{ large: "4×4", medium: "4×2", small: "2×2" }[wgSize]}. У каждого размера свои.`);
+  $("#wgSizeNote").textContent = wgInst != null ? t("Настройки только для этого виджета на экране.") + (widgetHasOwn(wgInst) ? "" : " " + t("Пока он как все такого размера.")) : t(`Настройки для размера ${SIZE_NAME[wgSize]}. У каждого размера свои.`);
+  $("#wgReset").hidden = !(wgInst != null && widgetHasOwn(wgInst));
   const box = el.querySelector('.wg-opts[data-wk="style"]');
   // миниатюра — весь виджет в этом стиле
   box.innerHTML = W_STYLES.map(([v, name]) => `<button class="wg-opt${cfg.style === v ? " on" : ""}" data-wv="${v}" aria-pressed="${cfg.style === v}">
     <span class="wg-thumb large">${widgetHTML({ ...cfg, style: v }, c, "large", photo)}</span><span class="wg-name">${t(name)}${WG_NEW.has(v) ? ` <i class="wg-new">NEW</i>` : ""}</span></button>`).join("");
-  const where = (v) => ["tl", "tr", "table"].find((k) => cfg[k] === v);
+  const where = (v) => ["tl", "tr", "table", "t2", "t3"].find((k) => cfg[k] === v && (!["t2", "t3"].includes(k) || cfg.table !== "none"));
   const blocks = WG_BLOCKS.filter(([, , kind]) => wgSize === "large" || kind === "top" || wgSize === "medium");
   $("#wgBlocks").innerHTML = blocks.map(([v, name, kind]) => {
     const at = where(v);
@@ -1350,8 +1369,15 @@ function fillWidget() {
   }).join("");
   fitWidgets(el);
 }
+const widgetHasOwn = (id) => !!(settings.widget && settings.widget.inst && settings.widget.inst[id]);
 function setWidget(next) {
   const w = { ...(settings.widget || {}) };
+  if (wgInst != null) {
+    w.inst = { ...(w.inst || {}), [wgInst]: next };
+    settings.widget = w; saveSettings(); fillWidget();
+    if (native) toast("Виджет обновлён", 1800, "ok");
+    return;
+  }
   w.per = { ...(w.per || {}), [wgSize]: next };
   // большой — основной: его читают старые версии виджета
   if (wgSize === "large") Object.assign(w, { style: next.style, tl: next.tl, tr: next.tr, table: next.table, count: next.count });
@@ -1362,24 +1388,34 @@ function setWidget(next) {
 }
 function setLayout(v) {
   const cfg = { ...wgCfg() };
+  const [top, bot] = v.split("+").map(Number);
   const tops = [cfg.tl, cfg.tr].filter((b) => b !== "none");
   const first = tops[0] || "lesson";
   const second = tops[1] || ["ring", "countdown", "day", "lesson"].find((b) => b !== first);
-  const two = v.startsWith("2");
-  Object.assign(cfg, { tl: first, tr: two ? second : "none" });
-  if (wgSize === "large") cfg.table = v.includes("+") ? (cfg.table !== "none" ? cfg.table : "next") : "none";
+  Object.assign(cfg, { tl: top ? first : "none", tr: top === 2 ? second : "none" });
+  const have = bottomsOf(cfg), used = [...have];
+  const pool = ["next", "stats", "avg", "week", "days", "bells"];
+  ["table", "t2", "t3"].forEach((k, i) => {
+    if (bot > i) { const b = have[i] || pool.find((x) => !used.includes(x)); used.push(b); cfg[k] = b; } else cfg[k] = "none";
+  });
+  if (!bot) cfg.table = "none";
+  wgSlot = top ? "tl" : "table";
   setWidget(cfg);
 }
 function placeBlock(v, kind, forceOff) {
   const cfg = { ...wgCfg() };
-  const at = ["tl", "tr", "table"].find((k) => cfg[k] === v);
+  const BOT = ["table", "t2", "t3"];
+  const at = ["tl", "tr", ...BOT].find((k) => cfg[k] === v);
   if (forceOff || (at && at === wgSlot)) {
-    if (at) cfg[at] = "none";
+    if (at === "table" && cfg.t2 !== "none") { cfg.table = cfg.t2; cfg.t2 = cfg.t3; cfg.t3 = "none"; } // сдвигаем низ влево
+    else if (at === "t2") { cfg.t2 = cfg.t3; cfg.t3 = "none"; }
+    else if (at) cfg[at] = "none";
     return setWidget(cfg);
   }
-  const fits = (k) => (kind === "table" ? k === "table" : k !== "table");
+  const isBot = (k) => BOT.includes(k);
+  const fits = (k) => (kind === "table" ? isBot(k) : !isBot(k));
   let slot = fits(wgSlot) ? wgSlot : kind === "table" ? "table" : cfg.tl === "none" ? "tl" : cfg.tr === "none" ? "tr" : "tl";
-  if (kind === "table" && wgSize === "medium") { cfg.tl = "none"; cfg.tr = "none"; }
+  if (kind === "table" && wgSize === "medium") { cfg.tl = "none"; cfg.tr = "none"; slot = "table"; }
   if (at && at !== slot) cfg[at] = fits(at) && kind === "top" ? cfg[slot] : "none"; // переставляем местами
   cfg[slot] = v;
   wgSlot = slot;
@@ -1387,7 +1423,13 @@ function placeBlock(v, kind, forceOff) {
 }
 $("#wgBlock").addEventListener("click", (e) => {
   const sz = e.target.closest("#wgSize button");
-  if (sz) { wgSize = sz.dataset.v; fillWidget(); return; }
+  if (sz) { wgSize = sz.dataset.v; wgInst = null; fillWidget(); return; }
+  const ins = e.target.closest("[data-inst]");
+  if (ins) { wgInst = Number(ins.dataset.inst); wgSize = ins.dataset.kind; fillWidget(); return; }
+  if (e.target.closest("#wgReset")) {
+    const w = { ...(settings.widget || {}) }; const inst = { ...(w.inst || {}) }; delete inst[wgInst]; w.inst = inst;
+    settings.widget = w; saveSettings(); fillWidget(); return;
+  }
   const sl = e.target.closest(".wg-slot");
   if (sl) { wgSlot = sl.dataset.slot; fillWidget(); return; }
   if (e.target.closest("#wgSwap")) { const c0 = wgCfg(); return setWidget({ ...c0, tl: c0.tr, tr: c0.tl }); }
@@ -1824,6 +1866,8 @@ async function start() {
   }
   if (!settings.classId) go("profile");
   else if (native) { saveSettings(); if (!store.get("widgetBgPushed2", false)) { await pushWidgetBackground(); store.set("widgetBgPushed2", true); } }
+  // открыли из «Настроить виджет» на экране телефона
+  if (window.AndroidBridge && window.AndroidBridge.takeEditWidget) { const id = window.AndroidBridge.takeEditWidget(); if (id >= 0) window.__editWidget(id); }
   const busyView = () => view === "settings" || view === "profile";
   setInterval(() => { if (!busyView()) refresh(false); }, 60e3);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && !busyView()) refresh(false); });

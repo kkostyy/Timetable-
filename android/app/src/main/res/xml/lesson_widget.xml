@@ -13,4 +13,6 @@
     android:initialLayout="@layout/widget_canvas"
     android:previewLayout="@layout/widget_medium"
     android:description="@string/widget_desc"
+    android:configure="ee.mreal.uroki.WidgetConfig"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:widgetCategory="home_screen" />
