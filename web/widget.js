@@ -80,7 +80,7 @@ function ring(c, size) {
   const tg = target(c); const frac = tg.frac;
   const m = minsTo(tg.t, now);
   const hm = (x) => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, "0")}`;
-  const [num, cap] = tg.day ? [m >= 60 ? hm(m) : m, m >= 60 ? "ч до конца" : "мин до конца"] : st.mode === "now" ? [m, "мин"] : m < 100 ? [m, "до урока"] : [l.startText, "начало"];
+  const [num, cap] = tg.day ? [m >= 60 ? hm(m) : m, m >= 60 ? "ч до конца" : "мин до конца"] : st.mode === "now" ? (m >= 60 ? [hm(m), "ч"] : [m, "мин"]) : m < 100 ? [m, "до урока"] : [l.startText, "начало"];
   let marks;
   if (c.style === "board" || c.style === "pribor") {
     marks = Array.from({ length: 30 }, (_, i) => {
@@ -152,8 +152,8 @@ function route(c, h, w = 300) {
   if (!to) return lesson(c, h);
   const gap = from ? minsTo(to.start, from.end) : 0;
   const big = Math.min(30, 20 * k, w / (((from && from.room) || "—").length + (to.room || "—").length + 3) / 0.62);
-  return `<div class="wg-route"><small class="acc" style="font-size:${11 * k}px">${st.mode === "now" ? "ПОТОМ ИДТИ" : "ИДТИ"}</small>
-    <div class="wg-rt" style="font-size:${big}px"><b class="mono${from ? "" : " dim"}">${esc((from && from.room) || "—")}</b><i>→</i><b class="mono">${esc(to.room || "—")}</b></div>
+  return `<div class="wg-route"><small class="acc" style="font-size:${11 * k}px">${st.mode === "now" ? "ПОТОМ ИДТИ" : from ? "ИДТИ" : "ПЕРВЫЙ УРОК · ИДТИ"}</small>
+    <div class="wg-rt" style="font-size:${big}px">${from ? `<b class="mono">${esc(from.room || "—")}</b><i>→</i>` : ""}<b class="mono">${esc(to.room || "—")}</b></div>
     <span style="font-size:${12 * k}px">${subj(to)}</span><span class="mono" style="font-size:${Math.min(12 * k, w / 15)}px">${to.startText}${gap > 0 && from ? ` · перемена ${gap} мин` : ""}</span></div>`;
 }
 /** Повестка: слева день, отсчёт и кольцо, справа карточки уроков по порядку. */
@@ -162,21 +162,29 @@ function agenda(c, w, h) {
   const d = l.start;
   const wd = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"][d.getDay()];
   const tg = target(c); const m = minsTo(tg.t, now);
-  const when = m >= 60 ? `${Math.floor(m / 60)} ч ${m % 60} мин` : `${m} мин`;
+  const when = m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} ч` : `${m} мин`;
   const avg = c.stats && c.stats.avg && c.stats.avg !== "—" ? c.stats.avg : null;
   const av = avg ? Number(String(avg).replace(",", ".")) : null;
   const frac = av ? Math.max(0, Math.min(1, (av - 1) / 4)) : tg.frac;
-  const lw = Math.min(96, w * 0.3), rs = Math.min(54, h * 0.36), sw = rs * 0.13, r = rs / 2 - sw / 2, circ = 2 * Math.PI * r;
+  const narrow = w < 240;
+  const k = Math.max(0.75, Math.min(1, h / 150));
+  const lw = narrow ? w : Math.min(96, w * 0.3);
+  const textH = 17 * k * 1.25 + 36 * k * 1.05 + 12 * 1.3 + 12;
+  const rs = narrow ? 34 : Math.min(54, lw, h - textH), sw = rs * 0.13, r = rs / 2 - sw / 2, circ = 2 * Math.PI * r;
   const items = [...(st.mode === "now" ? [l] : []), ...(st.rest || []).filter((x) => !x.isBreak && !x.removed), ...(st.mode === "now" ? [] : [l])]
     .sort((a, b) => a.start - b.start);
   const all = [...items, ...c.nextDay.map((x) => ({ ...x, tom: true }))];
-  const ch = Math.max(40, Math.min(58, h / 2.6));
-  const rows = Math.max(1, Math.ceil((h + 6) / (ch + 6)));
-  const card = (x) => `<div class="ag-c${x === l && st.mode === "now" ? " on" : ""}" style="height:${ch}px"><b>${subj(x)}</b><span class="mono">${x.tom ? esc(c.nextDayLabel || "") + " · " : ""}${x.startText}–${x.endText}${x.room ? " · " + esc(x.room) : ""}</span></div>`;
-  return `<div class="wg-ag" style="height:${h}px"><div class="ag-l" style="width:${lw}px">
-      <small>${t2day(wd, c)}</small><b>${d.getDate()}</b>
-      <em class="mono">${st.mode === "now" && !tg.day ? "↘" : "↗"} ${when}</em>
-      <div class="ag-r" style="width:${rs}px;height:${rs}px"><svg width="${rs}" height="${rs}"><circle cx="${rs / 2}" cy="${rs / 2}" r="${r}" fill="none" stroke="var(--wtrack)" stroke-width="${sw}"/>
+  const lh = narrow ? h - 44 : h;
+  const ch = Math.max(40, Math.min(58, lh / 2.6));
+  const rows = Math.max(1, Math.ceil((lh + 6) / (ch + 6)));
+  const cw = narrow ? w : w - lw - 12;
+  const card = (x) => `<div class="ag-c${x === l && st.mode === "now" ? " on" : ""}" style="height:${ch}px"><b>${subj(x)}</b><span class="mono">${x.tom ? esc(c.nextDayLabel || "") + " · " : ""}${x.startText}–${x.endText}${x.room && cw >= 170 ? " · " + esc(x.room) : ""}</span></div>`;
+  const ringH = `<div class="ag-r" style="width:${rs}px;height:${rs}px">`;
+  return `<div class="wg-ag${narrow ? " narrow" : ""}" style="height:${h}px"><div class="ag-l" style="width:${lw}px">
+      ${narrow ? `<b>${d.getDate()}</b><div class="ag-n"><small>${t2day(wd, c)}</small><em class="mono">${st.mode === "now" && !tg.day ? "↘" : "↗"} ${when}</em></div>` :
+      `<small style="font-size:${17 * k}px">${t2day(wd, c)}</small><b style="font-size:${36 * k}px">${d.getDate()}</b>
+      <em class="mono">${st.mode === "now" && !tg.day ? "↘" : "↗"} ${when}</em>`}
+      ${rs >= 28 ? ringH : `<div hidden>`}<svg width="${rs}" height="${rs}"><circle cx="${rs / 2}" cy="${rs / 2}" r="${r}" fill="none" stroke="var(--wtrack)" stroke-width="${sw}"/>
         <circle cx="${rs / 2}" cy="${rs / 2}" r="${r}" fill="none" stroke="var(--wacc)" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${(circ * (1 - frac)).toFixed(1)}" transform="rotate(-90 ${rs / 2} ${rs / 2})"/></svg>
         <span class="mono" style="font-size:${rs * 0.3}px">${av ? av.toFixed(1).replace(".", ",") : Math.round(frac * 100)}</span></div></div>
     <div class="ag-list${Math.min(all.length, rows) * (ch + 6) - 6 > h + 1 ? " more" : ""}">${all.slice(0, rows).map(card).join("") || `<div class="ag-c"><b>Уроков больше нет</b></div>`}</div></div>`;
@@ -257,7 +265,7 @@ export function tableHTML(c, cfg, w, h, cols = 2) {
     const last = st.lessons[st.lessons.length - 1];
     const items = [
       ["ДАЛЬШЕ", rest[0] ? subj(rest[0]) : "—", rest[0] ? rest[0].startText + (rest[0].changed ? " · замена" : "") : "последний"],
-      ["ПОТОМ", rest[1] ? subj(rest[1]) : "—", rest[1] ? rest[1].startText : ""],
+      ((x) => ["ПОТОМ", x ? subj(x) : "—", x ? (rest[1] ? "" : (c.nextDayLabel || "").toLowerCase() + " ") + x.startText : ""])(rest[1] || c.nextDay[0]),
       ["СРЕДНИЙ БАЛЛ", c.stats.avg || "—", ""],
       ["ПРОПУСКИ", c.stats.miss || "—", c.stats.missSub || ""],
       ["ДО КОНЦА ДНЯ", `${left} ${pl(left)}`, last ? `до ${last.endText}` : ""],
@@ -293,6 +301,17 @@ export function widgetHTML(cfg, c, kind = "large", photo = null, edit = false) {
   let inner;
   // низ: один блок на всю ширину или 2–3 колонки (раскладки 2+2 и 1+3)
   const bottom = (hh, ed) => {
+    if (!ed) {
+      // колонка уже 120 и строка ниже 100 нечитаемы: лишние блоки встают ниже или не показываются
+      const list = bottomsOf(cfg); if (!list.length) return "";
+      const nc0 = Math.min(list.length, Math.max(1, Math.floor((iw + 10) / 130)));
+      const shown = list.slice(0, nc0 * Math.max(1, Math.floor((hh + 10) / 110)));
+      const nc = Math.min(nc0, shown.length), nr = Math.ceil(shown.length / nc), rh = (hh - 10 * (nr - 1)) / nr;
+      return `<div class="wg-botg" style="height:${hh}px">${Array.from({ length: nr }, (_, r) => {
+        const row = shown.slice(r * nc, r * nc + nc), gw = (iw - 10 * (row.length - 1)) / row.length;
+        return `<div class="wg-bot" style="height:${rh}px">${row.map((v) => `<div style="width:${gw}px">${tableHTML(c, { ...cfg, table: v }, gw, rh, gw > 220 ? 2 : 1)}</div>`).join("")}</div>`;
+      }).join("")}</div>`;
+    }
     const keys = ["table", "t2", "t3"].filter((k, i) => i === 0 || (cfg[k] && cfg[k] !== "none") || (ed && cfg._n > i));
     const n = keys.length, gw = (iw - 10 * (n - 1)) / n;
     const one = (k) => { const v = cfg[k]; const body = !v || v === "none" ? (ed ? `<div class="wg-empty">+</div>` : "") : tableHTML(c, { ...cfg, table: v }, gw, hh, n > 1 ? 1 : 2);
@@ -303,7 +322,7 @@ export function widgetHTML(cfg, c, kind = "large", photo = null, edit = false) {
   if (kind === "small") {
     const b = [cfg.tr, cfg.tl].find((x) => x === "ring" || x === "countdown");
     const l = c.st.lesson;
-    inner = b ? `<div class="wg-small wg-s-${b}">${b === "ring" ? ring(c, ih - 40) : countdown(c, ih - 40, iw)}<b>${subj(l)}</b><span class="mono">${esc(l.room || l.startText)}</span></div>` : lesson(c, ih);
+    inner = !b && cfg.tl === "none" && cfg.tr === "none" && cfg.table === "agenda" ? agenda({ ...c }, iw, ih) : b ? `<div class="wg-small wg-s-${b}">${b === "ring" ? ring(c, ih - 40) : countdown(c, ih - 40, iw)}<b>${subj(l)}</b><span class="mono">${esc(l.room || l.startText)}</span></div>` : lesson(c, ih);
   } else if (edit && cfg.tl === "none" && cfg.tr === "none" && cfg.table !== "none") {
     inner = tableSlot(ih);
   } else if (edit && kind === "large") {
@@ -330,6 +349,6 @@ export function widgetHTML(cfg, c, kind = "large", photo = null, edit = false) {
 export function fitWidgets(root) {
   root.querySelectorAll(".wg-les b.fit").forEach((b) => {
     let s = parseFloat(b.dataset.max);
-    while (s > 14 && (b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1)) { s -= 1; b.style.fontSize = s + "px"; }
+    while (s > 11 && (b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1)) { s -= 1; b.style.fontSize = s + "px"; }
   });
 }

@@ -358,12 +358,15 @@ object WidgetArt {
             val mp = paint(min(12f * k, r.width() / 15f), p.muted, mono = true)
             val hTot = lineH(lab) + 6 + lineH(big) + 6 + lineH(sub) + lineH(mp)
             var y = r.top + maxOf(0f, (r.height() - hTot) / 2)
-            y += line(c, if (st.now) "ПОТОМ ИДТИ" else "ИДТИ", r.left, y, r.width(), lab) + 6
+            y += line(c, if (st.now) "ПОТОМ ИДТИ" else if (from == null) "ПЕРВЫЙ УРОК · ИДТИ" else "ИДТИ", r.left, y, r.width(), lab) + 6
             val base = y - big.fontMetrics.ascent
             var x = r.left
-            big.color = if (from == null) p.muted else p.text
-            c.drawText(a, x, base, big); x += big.measureText("$a ")
-            big.color = p.accent; c.drawText("→", x, base, big); x += big.measureText("→ ")
+            // откуда идти — только если до этого был урок
+            if (from != null) {
+                big.color = p.text
+                c.drawText(a, x, base, big); x += big.measureText("$a ")
+                big.color = p.accent; c.drawText("→", x, base, big); x += big.measureText("→ ")
+            }
             big.color = p.text; c.drawText(b, x, base, big)
             y += lineH(big) + 6
             y += line(c, if (p.mono) subj(to).uppercase() else subj(to), r.left, y, r.width(), sub)
@@ -381,12 +384,14 @@ object WidgetArt {
             val rest = lineH(lab) + 12 + lineH(meta) + if (extra.isNotEmpty()) lineH(meta) + 2 else 0f
             val name = if (p.mono) subj(l).uppercase() else subj(l)
             var size = min(34f, maxOf(14f, (r.height() - rest) / lines * 0.82f))
+            // самое длинное слово целиком в строку: «Andmebaasisüsteemid» не рвём посередине
+            val words = name.split(' ', '/').filter { it.isNotBlank() }
+            while (size > 11f && words.any { paint(size, p.text, true, p.mono).measureText(it) > r.width() }) size -= 1f
             var sl: StaticLayout
             while (true) {
                 sl = layout(name, r.width(), paint(size, p.text, true, p.mono), lines)
-                val cut = sl.lineCount > 0 && sl.getEllipsisCount(sl.lineCount - 1) > 0 ||
-                    (0 until sl.lineCount - 1).any { i -> sl.getLineEnd(i).let { e -> e in 1 until name.length && name[e - 1] !in " -/" && name[e] != ' ' } }
-                if ((!cut && rest + sl.height <= r.height()) || size <= 14f) break
+                val cut = sl.lineCount > 0 && sl.getEllipsisCount(sl.lineCount - 1) > 0
+                if ((!cut && rest + sl.height <= r.height()) || size <= 11f) break
                 size -= 1f
             }
             val hTot = rest + sl.height
@@ -426,7 +431,7 @@ object WidgetArt {
             val m = minsTo(tg.t)
             val (num, cap) = when {
                 tg.day -> if (m >= 60) hm(m) to "ч до конца" else "$m" to "мин до конца"
-                st.now -> "$m" to "мин"
+                st.now -> if (m >= 60) hm(m) to "ч" else "$m" to "мин"
                 m < 100 -> "$m" to "до урока"
                 else -> l.startText to "начало"
             }
@@ -489,6 +494,7 @@ object WidgetArt {
 
         fun small(r: RectF) {
             val b = listOf(cfg.tr, cfg.tl).firstOrNull { it == "ring" || it == "countdown" }
+            if (b == null && cfg.tl == "none" && cfg.tr == "none" && cfg.table == "agenda") return agenda(r)
             if (b == null) return lesson(r)
             val name = paint(13f, p.text, true, p.mono)
             val meta = paint(11f, p.muted, mono = true)
@@ -504,7 +510,7 @@ object WidgetArt {
         fun wide(r: RectF) {
             val m = minsTo(if (st.now) l.end else l.start)
             val big = paint(min(22f, r.height() * 0.5f), p.accent, true, true)
-            val right = if (st.now || m < 100) "$m мин" else l.startText
+            val right = if (m < 60) "$m мин" else if (st.now || m < 180) "${hm(m)} ч" else l.startText
             val rw = big.measureText(right) + 4
             line(c, right, r.right - rw, r.centerY() - lineH(big) / 2, rw, big, 2)
             val lw = r.width() - rw - 10
@@ -562,9 +568,22 @@ object WidgetArt {
             val list = cfg.bottoms
             if (list.size <= 1) return table(r, cols)
             val gap = 10f
-            val gw = (r.width() - gap * (list.size - 1)) / list.size
-            list.forEachIndexed { i, b ->
-                table(RectF(r.left + i * (gw + gap), r.top, r.left + i * (gw + gap) + gw, r.bottom), 1, b)
+            // колонка уже 120 dp нечитаема — тогда блоки встают друг под другом
+            val nc0 = list.size.coerceAtMost(maxOf(1, ((r.width() + gap) / (120f + gap)).toInt()))
+            // строка ниже 100 dp тоже нечитаема: что не влезло — не показываем
+            val maxRows = maxOf(1, ((r.height() + gap) / (100f + gap)).toInt())
+            val shown = list.take(nc0 * maxRows)
+            if (shown.size == 1) return table(r, cols, shown[0])
+            val nc = minOf(nc0, shown.size)
+            val nr = (shown.size + nc - 1) / nc
+            val rh = (r.height() - gap * (nr - 1)) / nr
+            shown.forEachIndexed { i, b ->
+                val row = i / nc
+                val inRow = if (row == nr - 1) shown.size - row * nc else nc
+                val gw = (r.width() - gap * (inRow - 1)) / inRow
+                val col = i % nc
+                val x = r.left + col * (gw + gap); val y = r.top + row * (rh + gap)
+                table(RectF(x, y, x + gw, y + rh), if (gw > 220) 2 else 1, b)
             }
         }
 
@@ -628,7 +647,7 @@ object WidgetArt {
             val left = rest.size + if (st.now) 0 else 1
             val items = listOf(
                 Triple("ДАЛЬШЕ", rest.getOrNull(0)?.let { subj(it) } ?: "—", rest.getOrNull(0)?.let { it.startText + if (it.changed) " · замена" else "" } ?: "последний"),
-                Triple("ПОТОМ", rest.getOrNull(1)?.let { subj(it) } ?: "—", rest.getOrNull(1)?.startText ?: ""),
+                (rest.getOrNull(1) ?: info.nextDay.firstOrNull()).let { x -> Triple("ПОТОМ", x?.let { subj(it) } ?: "—", x?.let { (if (rest.getOrNull(1) == null) info.nextDayLabel.lowercase() + " " else "") + it.startText } ?: "") },
                 Triple("СРЕДНИЙ БАЛЛ", cfg.avg, ""),
                 Triple("ПРОПУСКИ", cfg.miss, cfg.missSub),
                 Triple("ДО КОНЦА ДНЯ", "$left ${plural(left)}", st.day.lastOrNull()?.let { "до ${it.endText}" } ?: ""),
@@ -730,43 +749,60 @@ object WidgetArt {
             val wdays = listOf("Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб")
             val dl = info.dayLabel(l.date)
             val wd = if (dl != "Сегодня") dl else wdays[start.get(java.util.Calendar.DAY_OF_WEEK) - 1]
-            val lw = min(96f, r.width() * 0.3f)
-            var y = r.top
-            val sm = paint(17f, p.muted, mono = p.mono)
-            y += line(c, wd, r.left, y, lw, sm)
-            val big = paint(36f, p.text, true, p.mono)
-            y += line(c, "${start.get(java.util.Calendar.DAY_OF_MONTH)}", r.left, y - 2, lw, big)
-            val acc = paint(12f, p.accent, mono = true)
-            line(c, (if (st.now && !tg.day) "↘ " else "↗ ") + if (m >= 60) "${m / 60} ч ${m % 60} мин" else "$m мин", r.left, y + 4, lw + 8, acc)
-            // кольцо: средний балл, если он есть, иначе сколько прошло
+            val date = "${start.get(java.util.Calendar.DAY_OF_MONTH)}"
+            val left = (if (st.now && !tg.day) "↘ " else "↗ ") + if (m >= 60) "${hm(m)} ч" else "$m мин"
             val av = cfg.avg.replace(',', '.').toFloatOrNull()
             val frac = if (av != null) ((av - 1) / 4).coerceIn(0f, 1f) else tg.frac
-            val rs = min(54f, r.height() * 0.36f)
-            val sw = rs * 0.13f
-            val o = RectF(r.left + sw / 2, r.bottom - rs + sw / 2, r.left + rs - sw / 2, r.bottom - sw / 2)
-            val sp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = sw; strokeCap = Paint.Cap.ROUND; color = p.track }
-            c.drawArc(o, 0f, 360f, false, sp)
-            sp.color = p.accent
-            if (frac > 0.005f) c.drawArc(o, -90f, 360f * frac, false, sp)
             val num = if (av != null) "%.1f".format(java.util.Locale.US, av).replace('.', ',') else "${(frac * 100).toInt()}"
-            val np = paint(rs * 0.3f, p.text, true, true)
-            line(c, num, o.left - sw / 2, o.centerY() - lineH(np) / 2, rs, np, 1)
-            // карточки
-            val lx = r.left + lw + 12
+            fun ringAt(o: RectF) {
+                val rs = o.width(); val sw = rs * 0.13f
+                val oo = RectF(o.left + sw / 2, o.top + sw / 2, o.right - sw / 2, o.bottom - sw / 2)
+                val sp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = sw; strokeCap = Paint.Cap.ROUND; color = p.track }
+                c.drawArc(oo, 0f, 360f, false, sp)
+                sp.color = p.accent
+                if (frac > 0.005f) c.drawArc(oo, -90f, 360f * frac, false, sp)
+                val np = paint(rs * 0.3f, p.text, true, true)
+                line(c, num, o.left, o.centerY() - lineH(np) / 2, rs, np, 1)
+            }
+            val narrow = r.width() < 240
+            val list: RectF
+            if (narrow) {
+                // узкий: день и отсчёт строкой сверху, карточки на всю ширину
+                val big = paint(26f, p.text, true, p.mono)
+                val hh = lineH(big)
+                line(c, date, r.left, r.top, 60f, big)
+                val dw = big.measureText(date) + 8
+                val sm = paint(13f, p.muted, mono = p.mono)
+                val acc = paint(12f, p.accent, mono = true)
+                line(c, wd, r.left + dw, r.top + 2, r.width() - dw - hh, sm)
+                line(c, left, r.left + dw, r.top + 2 + lineH(sm), r.width() - dw - hh, acc)
+                ringAt(RectF(r.right - hh, r.top, r.right, r.top + hh))
+                list = RectF(r.left, r.top + hh + 10, r.right, r.bottom)
+            } else {
+                val lw = min(96f, r.width() * 0.3f)
+                val k = (r.height() / 150f).coerceIn(0.75f, 1f)
+                var y = r.top
+                y += line(c, wd, r.left, y, lw, paint(17f * k, p.muted, mono = p.mono))
+                y += line(c, date, r.left, y - 2, lw, paint(36f * k, p.text, true, p.mono)) - 2
+                y += line(c, left, r.left, y + 2, lw + 4, paint(12f, p.accent, mono = true)) + 8
+                // кольцо снизу, если под ним есть место
+                val rs = minOf(54f, lw, r.bottom - y)
+                if (rs >= 28f) ringAt(RectF(r.left, r.bottom - rs, r.left + rs, r.bottom))
+                list = RectF(r.left + lw + 12, r.top, r.right, r.bottom)
+            }
             val items = (listOf(l) + st.rest.filter { !it.isBreak && !it.removed }).sortedBy { it.start }.map { it to false } +
                 info.nextDay.map { it to true }
-            val ch = (r.height() / 2.6f).coerceIn(40f, 58f)
-            var cy = r.top
+            val ch = (list.height() / 2.6f).coerceIn(40f, 58f)
+            if (items.isEmpty()) return cell(RectF(list.left, list.top, list.right, list.top + ch), "Уроков больше нет", "")
             val tp = paint(15f, p.text, true, p.mono)
             val mp = paint(12f, p.muted, mono = true)
-            if (items.isEmpty()) return cell(RectF(lx, r.top, r.right, r.top + ch), "Уроков больше нет", "")
-            c.save(); c.clipRect(lx, r.top, r.right, r.bottom)
+            var cy = list.top
+            c.save(); c.clipRect(list)
             for ((x, tom) in items) {
-                if (cy >= r.bottom) break
-                val box = RectF(lx, cy, r.right, cy + ch)
+                if (cy >= list.bottom) break
+                val box = RectF(list.left, cy, list.right, cy + ch)
                 // нижняя карточка, которая не влезла, тает
-                val cut = box.bottom > r.bottom + 1
-                val alpha = if (cut) 0.45f else 1f
+                val alpha = if (box.bottom > list.bottom + 1) 0.45f else 1f
                 if (x === l && st.now) {
                     fill.shader = LinearGradient(box.left, box.top, box.right, box.bottom, a(p.accent, .34f), a(p.accent, .12f), Shader.TileMode.CLAMP)
                     c.drawRoundRect(box, 14f, 14f, fill); fill.shader = null
@@ -774,8 +810,10 @@ object WidgetArt {
                 tp.color = a(p.text, alpha); mp.color = a(p.muted, Color.alpha(p.muted) / 255f * alpha)
                 val hh = lineH(tp) + 2 + lineH(mp)
                 var ty = box.top + (ch - hh) / 2
-                ty += line(c, if (p.mono) subj(x).uppercase() else subj(x), box.left + 14, ty, box.width() - 28, tp) + 2
-                line(c, (if (tom) "${info.nextDayLabel} · " else "") + timeRoom(x), box.left + 14, ty, box.width() - 28, mp)
+                c.save(); c.clipRect(box.left + 12, box.top, box.right - 12, box.bottom)
+                ty += line(c, if (p.mono) subj(x).uppercase() else subj(x), box.left + 12, ty, box.width() - 24, tp) + 2
+                line(c, (if (tom) "${info.nextDayLabel} · " else "") + if (box.width() < 170) "${x.startText}–${x.endText}" else timeRoom(x), box.left + 12, ty, box.width() - 24, mp)
+                c.restore()
                 cy += ch + 6
             }
             c.restore()

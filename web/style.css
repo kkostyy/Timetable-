@@ -1025,3 +1025,12 @@ button:active, .pill:active, .act:active, .chip:active, .dtile:active, .rbtn:act
 .sg-row select.on { color: var(--accent); background: color-mix(in oklab, var(--accent) 16%, transparent); font-weight: 700; }
 .sg-x { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(127,127,127,.14); color: var(--muted); font-size: 18px; cursor: pointer; }
 .sg-add { margin-top: 4px; }
+.wg-botg { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.wg-ag.narrow { flex-direction: column; gap: 10px; }
+.wg-ag.narrow .ag-l { flex-direction: row; align-items: center; gap: 8px; height: 34px; }
+.wg-ag.narrow .ag-l b { font-size: 26px; }
+.wg-ag.narrow .ag-n { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.wg-ag.narrow .ag-n small { font-size: 13px; }
+.wg-ag.narrow .ag-n em { margin: 0; }
+.wg-ag.narrow .ag-r { margin: 0; }
+.ag-c { padding: 0 12px; }
