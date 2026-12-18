@@ -291,5 +291,5 @@ body:has(.sheet-wrap, .note-dlg) { overflow: hidden; }
   .tabbar { width: min(648px, 100%); border-radius: 20px 20px 0 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; animation: none !important; }
+  .rbtn.spin svg, .ptr.spin svg { animation-duration: 2.4s; }
 }

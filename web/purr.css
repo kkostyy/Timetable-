@@ -1,0 +1,106 @@
+/* Тема Purr: тёмное стекло, белое выделение, акцент только на активном. Движение — по разделу «Движение». */
+:root {
+  --ease-out: cubic-bezier(.23,1,.32,1);
+  --slide: cubic-bezier(.2,.9,.3,1);
+  --spring: cubic-bezier(.3,1.4,.5,1);
+  --ease: var(--slide);
+  --r-lg: 18px; --r-md: 14px;
+}
+:root:not([data-light="1"]) {
+  --bg: #0b0b0c; --card: rgba(255,255,255,.04); --card2: rgba(255,255,255,.07); --line: rgba(255,255,255,.08);
+  --text: #f2f2f4; --muted: #a1a1a8; --t1: var(--text); --t2: var(--muted); --t3: #8b8b93;
+  --raised: var(--card); --raised-2: var(--card2); --brown: rgba(255,255,255,.06); --btn: rgba(255,255,255,.05);
+  --sel-ring: 0 0 0 1.5px rgba(255,255,255,.85), 0 0 0 4px rgba(255,255,255,.06);
+}
+:root:not([data-light="1"]) body { background: var(--bg); }
+
+/* поверхности, которым нужна непрозрачность */
+:root:not([data-light="1"]) .sheet, :root:not([data-light="1"]) .note-box { background: #1d1d21; border: 1px solid rgba(255,255,255,.1); border-bottom: 0; }
+:root:not([data-light="1"]) .toast { background: #1e1e22; border: 1px solid rgba(255,255,255,.1); box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+:root:not([data-light="1"]) .tabbar { background: #141417; border-top: 1px solid rgba(255,255,255,.07); }
+:root:not([data-light="1"]) .badge-dot { box-shadow: 0 0 0 2px #141417; }
+:root:not([data-light="1"]) select option { background: #1d1d21; }
+.sheet { border-radius: 22px 22px 0 0; }
+
+/* блоки и карточки — белая полупрозрачность, тонкая граница */
+:root:not([data-light="1"]) :is(.block, .lesson-stack, .quick-actions button, .bells, .hw-block) { border: 1px solid rgba(255,255,255,.05); }
+
+/* «Сейчас»: выделение белой рамкой, акцент только в кольце минут */
+:root:not([data-light="1"]) .now-card:not(.photo) {
+  background: rgba(255,255,255,.06); color: var(--text); box-shadow: var(--sel-ring);
+}
+:root:not([data-light="1"]) .now-card:not(.photo) .now-line strong::before { background: var(--accent); }
+:root:not([data-light="1"]) .now-card:not(.photo) .now-info small, :root:not([data-light="1"]) .now-card:not(.photo) .now-line time { color: var(--muted); }
+:root:not([data-light="1"]) .now-card:not(.photo) .minutes { color: var(--accent); }
+:root:not([data-light="1"]) .now-card:not(.photo) .minutes b { color: var(--text); }
+.lesson-stack { padding-bottom: 2px; }
+.now-card { margin: 4px; width: calc(100% - 8px); }
+
+/* дни недели и сегменты */
+:root:not([data-light="1"]) .dtile { background: rgba(255,255,255,.04); }
+:root:not([data-light="1"]) .dtile.chg { background: rgba(255,255,255,.04); }
+:root:not([data-light="1"]) .dtile.chg::before { content: ""; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid var(--danger); }
+:root:not([data-light="1"]) .dtile.sel { background: rgba(255,255,255,.075); color: var(--text); box-shadow: var(--sel-ring); }
+:root:not([data-light="1"]) .seg { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.06); }
+:root:not([data-light="1"]) .seg button.on { background: rgba(255,255,255,.12); color: #fff; }
+
+/* нижние вкладки: стеклянная плашка, акцент в иконке */
+:root:not([data-light="1"]) .tabbar button.on { background: linear-gradient(180deg, rgba(255,255,255,.075), rgba(255,255,255,.045)); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); color: var(--text); }
+:root:not([data-light="1"]) .tabbar button.on svg { color: var(--accent); }
+
+/* текущий урок в списке: рамка как у выбранного */
+:root:not([data-light="1"]) .item.now { border-radius: 16px; box-shadow: var(--sel-ring); background: rgba(255,255,255,.06); padding: 8px; margin: -8px; width: calc(100% + 16px); }
+.item .tag.chg { background: rgba(255,255,255,.08); color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* ---------- движение ---------- */
+/* нажатие: обратная связь 120 мс */
+button, [role=button], .pill, .act, .chip, .dtile, .rbtn, .sq { transition-property: transform, background-color, color, box-shadow, opacity; transition-duration: .12s, .18s, .18s, .18s, .18s; transition-timing-function: var(--ease-out), ease, ease, ease, ease; }
+button:active:not(:disabled), [role=button]:active { opacity: 1; transform: scale(.97); }
+.now-card:active, .item:active, .result:active, .bag-row:active { transform: scale(.985); }
+.tabbar { will-change: transform; }
+
+/* смена вкладки: тихо, 200 мс, без большой амплитуды */
+.view.enter > * { animation: purrTab .2s var(--ease-out) both; }
+.view.enter > *:nth-child(2) { animation-delay: .03s; }
+.view.enter > *:nth-child(n+3) { animation-delay: .06s; }
+@keyframes purrTab { from { transform: translateY(4px); opacity: 0; } }
+
+/* смена дня: строки въезжают со стороны свайпа */
+.items.swap > li { animation: purrSwap .22s var(--ease-out) both; }
+.items.swap > li:nth-child(2) { animation-delay: .03s; }
+.items.swap > li:nth-child(3) { animation-delay: .06s; }
+.items.swap > li:nth-child(n+4) { animation-delay: .08s; }
+.items.swap.back > li { --dx: -12px; }
+@keyframes purrSwap { from { transform: translateX(var(--dx, 12px)); opacity: 0; } }
+
+/* нижнее окно: 300 мс slide, уход вниз 200 мс */
+.sheet-wrap { transition: background-color .25s ease; }
+.sheet { transition: transform .3s var(--slide); }
+.sheet-wrap.drag .sheet { transition: none; }
+.sheet-wrap.closing { pointer-events: none; background: rgba(0,0,0,0) !important; }
+.sheet-wrap.closing .sheet { transform: translateY(100%); transition: transform .2s var(--ease-out); }
+.note-dlg .note-box { animation: purrPop .3s var(--spring); }
+@keyframes purrPop { from { transform: scale(.94); opacity: 0; } }
+
+/* тост: переход, а не ключевые кадры — повторный вызов подхватывает текущее положение */
+.toast { opacity: 0; transform: translate(-50%, 10px); transition: transform .25s var(--ease-out), opacity .25s var(--ease-out); }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* кольцо минут и полоса дня */
+.minutes circle:last-child { transition: stroke-dashoffset 1s linear; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* меньше и мягче: только прозрачность, без сдвигов */
+  .view.enter > *, .items.swap > li, .note-dlg .note-box { animation-name: purrFade !important; animation-delay: 0s !important; }
+  .sheet, .sheet-wrap.closing .sheet { transition: opacity .2s ease !important; transform: none !important; }
+  .sheet-wrap:not(.on) .sheet, .sheet-wrap.closing .sheet { opacity: 0; }
+  .toast, .toast.on { transform: translateX(-50%) !important; transition: opacity .2s ease !important; }
+  button:active, [role=button]:active, .now-card:active, .item:active { transform: none !important; }
+}
+@keyframes purrFade { from { opacity: 0; } }
+
+/* переключатель из двух «таблеток»: выбранная — белая рамка, а не заливка */
+:root:not([data-light="1"]) .pills .pill.white { background: rgba(255,255,255,.075); color: var(--text); box-shadow: var(--sel-ring); }
+:root:not([data-light="1"]) .pills .pill.brown { background: rgba(255,255,255,.04); color: var(--muted); }
+/* главная кнопка — единственное место с заливкой акцентом */
+:root:not([data-light="1"]) .pill.white:not(.pills .pill) { background: var(--grad); color: var(--on-accent); font-weight: 650; }

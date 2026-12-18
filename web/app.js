@@ -911,7 +911,7 @@ function renderBells(el, now, hasToday) {
     if (!target) return;
     const sec = Math.max(0, Math.round((target - n) / 1000));
     const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = sec % 60;
-    $("#bellCount").textContent = h ? `${h}:${pad(m)}:${pad(x)}` : `${m}:${pad(x)}`;
+    $("#bellCount").textContent = h ? `${h} ${t("min") === "мин" ? "ч" : "h"} ${m} ${t("min")}` : m ? `${m} ${t("min")}` : `${x} ${t("min") === "мин" ? "с" : "s"}`;
   };
   tick();
   if (hasToday) bellTimer = setInterval(() => { if (view === "home" && !document.hidden) tick(); else clearInterval(bellTimer); }, 1000);
@@ -942,6 +942,8 @@ function renderWeek(now, lessons) {
       ${weekOffset !== 0 || selectedDate !== today ? `<button class="pill brown sm" data-today>${t("Сегодня")}</button>` : ""}</div>
     <ul class="items">${day.length ? withBreaks(day, now) : `<li class="empty">${freeDay(selectedDate)}</li>`}</ul>
     ${!syncStatus(true) ? syncStatus() : ""}`;
+  if (shownDay && shownDay !== selectedDate) $(".items", el)?.classList.add("swap", ...(selectedDate < shownDay ? ["back"] : []));
+  shownDay = selectedDate;
   el.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { selectedDate = b.dataset.d; render(); }));
   el.querySelectorAll("[data-week]").forEach((b) => (b.onclick = () => { weekOffset = Number(b.dataset.week); selectedDate = null; render(); }));
   const td = $("[data-today]", el);
@@ -984,7 +986,7 @@ for (const el of document.querySelectorAll("#view-week, #view-regular, #view-fri
 /** Окошко снизу: закрывается тапом мимо, кнопкой «назад» и смахиванием вниз. */
 function openSheet(html, { label = "", onClose } = {}) {
   closeSheet();
-  $("#toast").hidden = true;
+  $("#toast").classList.remove("on");
   const wrap = document.createElement("div");
   wrap.className = "sheet-wrap";
   wrap.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(label)}"><i class="sheet-grip" aria-hidden="true"></i>${html}</div>`;
@@ -996,19 +998,26 @@ function openSheet(html, { label = "", onClose } = {}) {
   wrap._returnFocus = () => previous?.focus({ preventScroll: true });
   sheet.tabIndex = -1;
   sheet.focus({ preventScroll: true });
-  let y0 = null;
-  sheet.addEventListener("touchstart", (e) => { y0 = sheet.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
-  sheet.addEventListener("touchmove", (e) => { if (y0 == null) return; const d = Math.max(0, e.touches[0].clientY - y0); sheet.style.transform = `translateY(${d}px)`; }, { passive: true });
-  sheet.addEventListener("touchend", (e) => { if (y0 == null) return; const d = e.changedTouches[0].clientY - y0; y0 = null; sheet.style.transform = ""; if (d > 90) closeSheet(); });
+  let y0 = null, t0 = 0;
+  sheet.addEventListener("touchstart", (e) => { y0 = sheet.scrollTop <= 0 ? e.touches[0].clientY : null; t0 = performance.now(); }, { passive: true });
+  sheet.addEventListener("touchmove", (e) => { if (y0 == null) return; const d = Math.max(0, e.touches[0].clientY - y0); if (d > 4) wrap.classList.add("drag"); sheet.style.transform = `translateY(${d}px)`; }, { passive: true });
+  sheet.addEventListener("touchend", (e) => {
+    if (y0 == null) return;
+    const d = e.changedTouches[0].clientY - y0, v = d / Math.max(1, performance.now() - t0);
+    y0 = null; wrap.classList.remove("drag"); sheet.style.transform = "";
+    if (d > 90 || (d > 24 && v > .5)) closeSheet();
+  });
   wrap.onclick = (e) => { if (e.target === wrap) closeSheet(); };
   wrap._onClose = onClose;
   return sheet;
 }
 function closeSheet() {
-  const w = document.querySelector(".sheet-wrap");
+  const w = document.querySelector(".sheet-wrap:not(.closing)");
   if (!w) return false;
   if (w._onClose) w._onClose();
-  w.remove();
+  w.classList.add("closing");
+  w.classList.remove("on");
+  setTimeout(() => w.remove(), 220);
   w._returnFocus?.();
   return true;
 }
@@ -1325,10 +1334,16 @@ window.__back = () => {
   return 1;
 };
 
+let shownView = null, shownDay = null;
 function render() {
   const now = new Date();
   const vv = ["dtasks", "dgrades", "dabs", "dstip", "dsubj"].includes(view) ? "dlist" : view;
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.dataset.view !== vv));
+  if (shownView && shownView !== vv) {
+    const s = document.querySelector(`.view[data-view="${vv}"]`);
+    if (s) { s.classList.remove("enter"); void s.offsetWidth; s.classList.add("enter"); setTimeout(() => s.classList.remove("enter"), 400); }
+  }
+  shownView = vv;
   const tabOf = vv === "dlist" ? "diary" : vv === "regular" || vv === "friend" ? "week" : view;
   $("#tabbar").hidden = !!setupStep;
   document.querySelectorAll("#tabbar [data-go]").forEach((b) => {
@@ -1375,8 +1390,9 @@ function toast(text, ms = 3500, kind = "info") {
   t.innerHTML = `<i class="tic">${ic(kind === "ok" ? "ui_check" : kind === "err" ? "ui_plus" : "ui_clock")}</i><span></span>`;
   t.querySelector("span").textContent = translateText(text);
   t.hidden = false;
+  requestAnimationFrame(() => t.classList.add("on"));
   clearTimeout(toastT);
-  toastT = setTimeout(() => (t.hidden = true), ms);
+  toastT = setTimeout(() => { t.classList.remove("on"); toastT = setTimeout(() => (t.hidden = true), 250); }, ms);
 }
 
 // ---------- настройки ----------
