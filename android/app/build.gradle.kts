@@ -11,8 +11,8 @@ android {
         applicationId = "ee.mreal.uroki"
         minSdk = 26
         targetSdk = 34
-        versionCode = 33
-        versionName = "1.13.0"
+        versionCode = 34
+        versionName = "1.14.0"
     }
 
     signingConfigs {

@@ -1,3 +1,4 @@
+import { FACE_COLORS, FACE_DEFAULTS, faceHTML } from "./faces.js";
 import {
   subjectChoices, subjKey, makePost, fetchBase, fetchCurrent, makeDict, buildLessons, computeState, dayLabel, regularItems,
   changeKey, ymd, addDays, mondayOf, atTime, DAY_SHORT, DAY_FULL, pad, DEFAULT_OPTIONS,
@@ -71,35 +72,33 @@ let schoolChanges = null;
 let theme = resolveTheme(settings.theme);
 let webSchools = null;
 let cardBgUrl = null;
-let animateNext = true;   // анимировать следующую отрисовку (переход на экран, смена дня)
+let setupStep = 0;
+let loading = false, loadFailed = false;
+let refreshId = 0, schoolRequest = 0;
+let switching = false;
 
-const post = () => makePost(native.post, settings.school);
 async function getJSON(url) {
-  const r = await fetch(url + (url.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" });
+  const r = await fetch(url + "?t=" + Date.now(), { cache: "no-store" });
   if (!r.ok) throw new Error("HTTP " + r.status);
   return r.json();
 }
-const dataUrl = (p) => `data/${settings.school}/${p}`;
 
-// ---------- загрузка ----------
-async function loadBase(force) {
-  const fresh = base && Date.now() - base.fetched < 24 * 3600e3;
-  if (fresh && !force) return base;
-  try {
-    base = native ? await fetchBase(post()) : await getJSON(dataUrl("base.json"));
-    store.set("base." + settings.school, base);
-  } catch (e) {
-    if (!base) throw e;
-  }
-  return base;
+async function readBase(school) {
+  const data = native ? await fetchBase(makePost(native.post, school)) : await getJSON(`data/${school}/base.json`);
+  if (!Array.isArray(data?.classes) || !data.classes.length) throw new Error("No classes");
+  store.set("base." + school, data);
+  return data;
 }
 
 async function loadCurrentFor(id, force, quiet) {
-  const key = `cur.${settings.school}.${id}`;
+  const school = settings.school;
+  const key = `cur.${school}.${id}`;
   const cached = store.get(key, null);
   if (cached && !force && Date.now() - cached.fetched < (CHECK_MIN - 2) * 60e3) return cached;
   try {
-    const cur = native ? await fetchCurrent(post(), id) : await getJSON(dataUrl(`cur/${encodeURIComponent(id)}.json`));
+    const cur = native ? await fetchCurrent(makePost(native.post, school), id)
+      : await getJSON(`data/${school}/cur/${encodeURIComponent(id)}.json`);
+    if (!Array.isArray(cur?.items)) throw new Error("No timetable");
     if (!quiet) store.set(key, cur);
     return cur;
   } catch (e) {
@@ -108,12 +107,36 @@ async function loadCurrentFor(id, force, quiet) {
   }
 }
 
-async function loadCurrent(force) {
-  if (!settings.classId) return (current = null);
-  current = await loadCurrentFor(settings.classId, force);
-  if (current.offline) toast("Нет связи. Показано сохранённое расписание.");
-  else detectNewChanges(settings.classId, current.items);
-  return current;
+function timestamp(ms) {
+  if (!ms) return "";
+  const d = new Date(ms);
+  const date = ymd(d) === ymd(new Date()) ? "" : shortDate(ymd(d)) + " · ";
+  return date + pad(d.getHours()) + ":" + pad(d.getMinutes());
+}
+
+const isStale = (data) => Date.now() - data.fetched >= (native ? CHECK_MIN : 65) * 60e3;
+function syncStatus(compact = false) {
+  const data = settings.classId ? current : base;
+  const saved = data?.fetched ? timestamp(data.fetched) : "";
+  const failed = loadFailed || current?.offline || !navigator.onLine;
+  const stale = saved && isStale(data);
+  const message = loading ? t("loading") : failed ? [
+    !navigator.onLine ? "Нет интернета" : "Не удалось обновить",
+    saved && `Сохранено · ${saved}`,
+  ].filter(Boolean).join(" · ") : !saved ? "Нет данных" :
+    `${stale ? "Данные могут устареть · " : ""}Обновлено · ${saved}`;
+  if (compact && !failed && (!loading || data)) return "";
+  return `<div class="sync${failed || stale ? " warning" : ""}" role="status">
+    <span>${message}</span>${loading ? "" : `<button data-retry aria-label="Обновить">${ic("ui_refresh")}${failed || !saved ? "Повторить" : ""}</button>`}
+  </div>`;
+}
+
+function noTimetable() {
+  if (!settings.classId || (base && !cls())) return `<section class="block">
+    <b>${settings.classId ? "Класс не найден" : "Выбери свой класс"}</b>
+    <small class="note">${esc(settings.school)}</small>
+    <button class="act accent" data-setup>${ic("ui_school")}Выбрать класс</button></section>`;
+  return syncStatus();
 }
 
 function detectNewChanges(id, items) {
@@ -184,7 +207,7 @@ function buildIcs(now = new Date()) {
   const utc = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
   const x = (v) => String(v || "").replace(/[\\;,]/g, (m) => "\\" + m).replace(/\n/g, "\\n");
   const fold = (line) => { const out = []; let r = line; while (r.length > 70) { out.push(r.slice(0, 70)); r = " " + r.slice(70); } out.push(r); return out.join("\r\n"); };
-  const upd = base && base.fetched ? new Date(base.fetched) : now;
+  const upd = current?.fetched ? new Date(current.fetched) : now;
   const updText = `${t("Обновлено")} ${upd.toLocaleString(settings.lang === "en" ? "en-GB" : settings.lang === "et" ? "et-EE" : "ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
   const c = cls();
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Uroki//Timetable//RU", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
@@ -347,18 +370,17 @@ function stipendBlock(d, now) {
   const verdict = !known ? "Пока не посчитать" : s.ok ? "Проходишь" : "Пока не проходишь";
   const bar = (v, max, good) => `<i class="sbar ${good ? "ok" : "bad"}"><i style="width:${Math.max(2, Math.min(100, (v / max) * 100)).toFixed(1)}%"></i></i>`;
   const needAvg = s.avg !== null && !s.avgOk ? `<small class="note">До 3,7 не хватает ${fmt1(STIP.avg - s.avg)}</small>` : "";
-  const room = s.pct !== null && s.missOk ? Math.max(0, Math.ceil(s.total * STIP.miss / 100) - 1 - s.skip) : 0;
   const dm = (ds) => ds.slice(8, 10) + "." + ds.slice(5, 7);
   const per = s.r.periods.length ? `<div class="chips stip-per">${[["year", "Год"], ...s.r.periods.map((_, i) => [String(i + 1), `${i + 1} период`])]
     .map(([k, t]) => { const ps = stipendState(d, now, k); return `<button class="chip ${k === s.r.key ? "on" : ""}" data-sp="${k}">${t}<small class="${ps.avg !== null && !ps.avgOk ? "lowv" : ""}">${ps.avg !== null ? fmt1(ps.avg) : "—"}</small></button>`; }).join("")}</div>` : "";
   return `<section class="block stip ${known ? (s.ok ? "ok" : "bad") : ""}" data-go="dstip">
-    <div class="block-h">${ic("ui_star")}Стипендия<span class="stip-v">${verdict}</span></div>
-    ${per}<small class="note stip-range">${s.r.key === "year" ? "Учебный год" : `${s.r.key} период`} · ${dm(s.r.from)}–${dm(s.r.to)}${s.r.today < s.r.from ? " · ещё не начался" : ""}</small>
+    <div class="block-h">${ic("ui_star")}${view === "dstip" ? "Расчёт" : "Стипендия"}<span class="stip-v">${verdict}</span></div>
+    ${per}<small class="note stip-range">${s.r.key === "year" ? "Учебный год" : `${s.r.key} период`} · ${s.r.key === "year" ? s.r.from.slice(0, 4) + "/" + s.r.to.slice(0, 4) : dm(s.r.from) + "–" + dm(s.r.to)}${!s.exact ? " · Примерно" : ""}${s.r.today < s.r.from ? " · ещё не начался" : ""}</small>
     <div class="srow"><div class="sl"><span>Средний балл</span><b>${s.avg !== null ? fmt1(s.avg) : "—"} <small>/ нужно ≥ 3,7</small></b></div>
       ${s.avg !== null ? bar(s.avg - 1, 4, s.avgOk) : ""}${needAvg}</div>
     <div class="srow"><div class="sl"><span>Прогулы</span><b>${s.pct !== null ? fmt1(s.pct, 1) + " %" : "—"} <small>/ нужно &lt; 25 %</small></b></div>
       ${s.pct !== null ? bar(s.pct, STIP.miss, s.missOk) : ""}
-      <small class="note">${s.skip} ${s.total ? `/ ${s.exact ? "" : "≈"}${s.total} уроков` : "уроков"} без уважительной причины${s.pct !== null && s.missOk ? ` · можно ещё ${room}` : ""}</small></div>
+      <small class="note">${s.skip} ${s.total ? `/ ${s.exact ? "" : "≈"}${s.total} уроков` : "уроков"} без уважительной причины</small></div>
   </section>`;
 }
 
@@ -369,10 +391,10 @@ function bindStipPeriods(el) {
 function renderDiary(now) {
   const el = $("#view-diary");
   const d = tahvel;
-  const head = `<h1 class="title">Дневник<br>Tahvel</h1>`;
+  const head = `<h1 class="title">Дневник <span>Tahvel</span></h1>`;
   if (!native) {
     el.innerHTML = head + `<section class="block"><div class="block-h">${ic("ui_school")}Только в приложении</div>
-      <small class="note">Оценки, пропуски и задания из Tahvel приложение берёт прямо на телефоне после твоего входа. На сайте это невозможно — открой Tahvel напрямую.</small>
+      <small class="note">Чтобы посмотреть оценки и задания, открой Tahvel.</small>
       <div class="row diary-row"><button class="pill white" data-diary="tahvel">Открыть Tahvel</button></div></section>`;
     bindDiaryButtons(el);
     return;
@@ -382,11 +404,10 @@ function renderDiary(now) {
   const miss = d ? d.absences.filter((a) => a.kind !== "late").length : 0;
   const today = ymd(now);
   const tasks = d ? d.tasks.filter((x) => !x.date || x.date >= addDaysStr(today, -7)) : [];
-  const upd = d ? new Date(d.fetched) : null;
   el.innerHTML = head + `
-    <small class="note dnote">${upd ? `Обновлено ${dayLabel(ymd(upd), now).toLowerCase()} в ${pad(upd.getHours())}:${pad(upd.getMinutes())}` : "Ещё не загружено. Нажми «Обновить» и войди в Tahvel (Smart-ID, ID-карта или HarID)."}</small>
+    <small class="note dnote">${d?.fetched ? `Обновлено · ${timestamp(d.fetched)}` : "Войди в Tahvel, чтобы загрузить оценки и задания."}</small>
     <div class="pills">
-      <button class="pill white" id="tvSync">${ic("ui_refresh")}Обновить</button>
+      <button class="pill white" id="tvSync">${ic("ui_refresh")}${d ? "Обновить" : "Войти"}</button>
       <button class="pill brown" data-diary="tahvel">Открыть Tahvel</button>
     </div>
     ${d ? `<div class="dstats">
@@ -394,11 +415,11 @@ function renderDiary(now) {
       <button class="dstat" data-go="dabs"><b>${miss}</b><span>Пропуски</span></button>
       <button class="dstat" data-go="dabs"><b>${late}</b><span>Опоздания</span></button>
     </div>
-    ${stipendBlock(d, now)}
     ${dSection("dtasks", "ui_list", "Задания", tasks.slice(0, 5).map(taskRow).join(""), tasks.length, "Заданий нет.")}
+    ${stipendBlock(d, now)}
     ${dSection("dgrades", "ui_star", "Оценки", d.grades.slice(0, 5).map(gradeRow).join(""), d.grades.length, "Оценок нет.")}
     ${dSection("dabs", "ui_clock", "Пропуски и опоздания", d.absences.slice(0, 5).map(absRow).join(""), d.absences.length, "Пропусков нет.")}` : ""}
-    ${d && !d.grades.length && !d.absences.length && !d.tasks.length ? `<section class="block"><small class="note">Tahvel ответил, но записей не нашлось. Открой в Tahvel страницы «Päevik» и «Õppetulemused», потом нажми «Обновить». Не помогло — нажми «Диагностика» и пришли текст разработчику: там только названия полей, без оценок и имён.</small>
+    ${d && !d.grades.length && !d.absences.length && !d.tasks.length ? `<section class="block"><small class="note">Записей пока нет. Открой в Tahvel «Päevik» и «Õppetulemused», затем обнови дневник.</small>
       <div class="row diary-row"><button class="pill dark" id="tvDiag">Диагностика</button></div></section>` : d ? `<div class="row diary-row"><button class="pill dark" id="tvDiag">Диагностика</button></div>` : ""}`;
   $("#tvSync").onclick = () => native.syncTahvel();
   bindStipPeriods(el);
@@ -408,14 +429,17 @@ function renderDiary(now) {
 }
 // строки списков дневника (общие для «Дневника» и отдельных экранов)
 const taskRow = (x) => `<li class="item"><div class="t52">${ic(iconForSubj(x.subject))}</div>
-  <div><div class="nm"><span>${esc(subjTr(x.subject) || "Задание")}</span></div><div class="hw tv">${esc(x.text)}</div></div>
+  <div><div class="nm"><span>${esc(subjTr(x.subject) || "Задание")}</span></div><div class="hw tv" translate="no">${esc(x.text)}</div></div>
   <div class="amt">${esc(shortDate(x.date))}</div></li>`;
 const TYPE_TR = { "Tund": ["Урок", "Lesson"], "Hindamine": ["Оценивание", "Assessment"], "Iseseisev töö": ["Самостоятельная", "Independent work"], "Eksam": ["Экзамен", "Exam"], "Lõpptulemus": ["Итог", "Final result"], "Perioodi hinne": ["Оценка за период", "Period grade"], "Praktiline töö": ["Практическая", "Practical work"], "Kontrolltöö": ["Контрольная", "Test"], "Õpiväljund": ["Результат обучения", "Learning outcome"] };
 const typeTr = (x) => (!x ? "" : /^[A-Z_]+$/.test(x) ? "" : TYPE_TR[x] && settings.lang !== "et" ? TYPE_TR[x][settings.lang === "en" ? 1 : 0] : x);
 const noUrl = (t) => String(t || "").replace(/\s*[-–—]?\s*https?:\/\/\S+/g, "").trim();
-const gradeRow = (g) => `<li class="item" data-subj="${esc(g.subject || "")}"><div class="t52 grade g${gradeClass(g.grade)}">${esc(g.grade)}</div>
-  <div><div class="nm"><span>${esc(subjTr(g.subject) || "Без предмета")}</span></div><div class="sb">${esc([typeTr(g.type), noUrl(g.text)].filter(Boolean).join(" · "))}</div></div>
-  <div class="amt">${esc(shortDate(g.date))}</div></li>`;
+const gradeRow = (g) => {
+  const subject = g.subject && view === "dgrades" ? `data-subj="${esc(g.subject)}"` : "";
+  return itemRow(`<div class="t52 grade g${gradeClass(g.grade)}">${esc(g.grade)}</div>
+    <div><div class="nm"><span>${esc(subjTr(g.subject) || "Без предмета")}</span></div><div class="sb" translate="no">${esc([typeTr(g.type), noUrl(g.text)].filter(Boolean).join(" · "))}</div></div>
+    <div class="amt">${esc(shortDate(g.date))}</div>`, subject);
+};
 const absRow = (a) => `<li class="item"><div class="t52 abs ${a.kind}">${a.kind === "late" ? "H" : "P"}</div>
   <div><div class="nm"><span>${esc(subjTr(a.subject) || "—")}</span></div><div class="sb">${ABS[a.kind] || ""}</div></div>
   <div class="amt">${esc(shortDate(a.date))}</div></li>`;
@@ -431,9 +455,9 @@ let dSubj = "", dSubjBack = "dgrades";
 const avgNum = (list) => { const n = numGrades(list); return n.length ? n.reduce((a, b) => a + b, 0) / n.length : null; };
 // строка предмета: нажимаешь — открываются все его оценки
 const subjRow = (d, x, list) => { const g = (list || d.grades).filter((y) => y.subject === x), a = avgNum(g);
-  return `<li class="item subj-row" data-subj="${esc(x)}"><div class="t52">${ic(iconForSubj(x))}</div>
+  return `<li><button class="item subj-row" data-subj="${esc(x)}"><div class="t52">${ic(iconForSubj(x))}</div>
     <div><div class="nm"><span>${esc(subjTr(x))}</span></div><div class="sb">${g.length} ${g.length % 10 === 1 && g.length % 100 !== 11 ? "оценка" : [2, 3, 4].includes(g.length % 10) && ![12, 13, 14].includes(g.length % 100) ? "оценки" : "оценок"} · ${g.slice(0, 8).map((y) => esc(y.grade)).join(" ")}</div></div>
-    <div class="amt ${a !== null && a < STIP.avg ? "lowv" : ""}">${a !== null ? fmt1(a) : "—"}<i class="dchev">›</i></div></li>`; };
+    <div class="amt ${a !== null && a < STIP.avg ? "lowv" : ""}">${a !== null ? fmt1(a) : "—"}<i class="dchev">›</i></div></button></li>`; };
 const subjectsOf = (d) => [...new Set(d.grades.map((g) => g.subject).filter(Boolean))].sort((a, b) => subjTr(a).localeCompare(subjTr(b)));
 
 // Отдельные экраны: все задания / все оценки / все пропуски
@@ -480,11 +504,11 @@ function renderDList(now) {
     const perRows = s.r.periods.map((p, i) => {
       const ps = stipendState(d, now, String(i + 1));
       const started = ps.r.today >= ps.r.from;
-      return `<li class="prow ${!started ? "future" : ps.avg !== null && ps.pct !== null ? (ps.ok ? "ok" : "bad") : ""}" data-sp="${i + 1}"><b>${i + 1}</b>
+      return `<li><button class="prow ${!started ? "future" : ps.avg !== null && ps.pct !== null ? (ps.ok ? "ok" : "bad") : ""}" data-sp="${i + 1}"><b>${i + 1}</b>
         <span class="pd">${p[0].slice(8, 10)}.${p[0].slice(5, 7)}–${p[1].slice(8, 10)}.${p[1].slice(5, 7)}</span>
         <span class="pv ${ps.avg !== null && !ps.avgOk ? "lowv" : ""}">${ps.avg !== null ? fmt1(ps.avg) : "—"}</span>
         <span class="pv ${ps.pct !== null && !ps.missOk ? "lowv" : ""}">${ps.pct !== null ? fmt1(ps.pct, 1) + " %" : "—"}</span>
-        <i class="pdot"></i></li>`;
+        <i class="pdot"></i></button></li>`;
     }).join("");
     body = stipendBlock(d, now).replace(' data-go="dstip"', "") + (perRows ? `<section class="block"><div class="block-h">${ic("ui_calendar")}По периодам</div>
       <div class="phead"><span></span><span></span><span>Средний</span><span>Прогулы</span><span></span></div><ul class="plist">${perRows}</ul></section>` : "") + `
@@ -538,7 +562,7 @@ function editNote(l, fromHome = false) {
   dlg.innerHTML = `<div class="note-box block" role="dialog" aria-modal="true" aria-label="Заметка к уроку">
       <div class="block-h">${ic(l.icon)}${esc(l.subject)}</div>
       <small class="note">${dayLabel(l.date, new Date())} · ${l.startText}–${l.endText}${l.room ? " · каб. " + esc(l.room) : ""}${l.teacher ? " · " + esc(l.teacher) : ""}</small>
-      <textarea id="noteText" rows="4" maxlength="500" placeholder="Что задано: упр. 5 стр. 40, взять линейку…">${esc(cur ? cur.text : "")}</textarea>
+      <textarea id="noteText" rows="4" maxlength="500" placeholder="Задание или заметка">${esc(cur ? cur.text : "")}</textarea>
       <label class="toggle"><input type="checkbox" id="noteTest" ${cur && cur.test ? "checked" : ""}> <span>Контрольная или тест</span></label>
       <div class="row"><button class="pill white" id="noteSave">Сохранить</button>${cur ? `<button class="pill brown" id="noteDel">Удалить</button>` : ""}
         <button class="pill dark" id="noteCancel">Отмена</button></div>
@@ -551,22 +575,32 @@ function editNote(l, fromHome = false) {
   const close = () => dlg.remove();
   dlg.onclick = (e) => { if (e.target === dlg) close(); };
   $("#noteCancel").onclick = close;
+  const confirmAction = (btn) => {
+    if (btn.dataset.confirmed) return true;
+    btn.textContent = translateText("Подтвердить");
+    btn.dataset.confirmed = "1";
+    return false;
+  };
   $("#noteSave").onclick = () => {
     const isTest = $("#noteTest").checked;
     setNote(key, $("#noteText").value || (isTest ? t("Контрольная") : ""));
     const n = notes(); if (n[key]) { n[key].subject = l.subject; n[key].test = isTest || undefined; store.set("notes", n); }
     close(); render(); toast(isTest ? "Контрольная отмечена, отсчёт на главной" : "Заметка сохранена", 3500, "ok");
   };
-  if (cur) $("#noteDel").onclick = () => { setNote(key, ""); close(); render(); };
+  if (cur) $("#noteDel").onclick = (e) => {
+    if (!confirmAction(e.currentTarget)) return;
+    setNote(key, ""); close(); render(); toast("Заметка удалена");
+  };
   if (fromHome) $("#noteWeek").onclick = () => { close(); selectedDate = l.date; weekOffset = Math.round((mondayOf(atTime(l.date, "12:00")) - mondayOf(new Date())) / 6048e5) > 0 ? 1 : 0; go("week"); };
-  if (l.hideKey) $("#noteHide").onclick = () => {
+  if (l.hideKey) $("#noteHide").onclick = (e) => {
+    if (!confirmAction(e.currentTarget)) return;
     const h = (settings.hidden = settings.hidden || {});
     const list = (h[settings.classId] = h[settings.classId] || []);
     if (!list.includes(l.hideKey)) list.push(l.hideKey);
     saveSettings(); close(); render(); toast("Урок скрыт. Вернуть: Настройки → Показ");
   };
   bindDiaryButtons(dlg);
-  if (!fromHome) setTimeout(() => $("#noteText").focus(), 50);
+  $(fromHome ? "#noteCancel" : "#noteText", dlg).focus();
 }
 
 // ---------- eKool / Tahvel ----------
@@ -593,6 +627,12 @@ function openDiary(d) {
 }
 function bindDiaryButtons(root) { root.querySelectorAll("[data-diary]").forEach((b) => (b.onclick = () => openDiary(b.dataset.diary))); }
 
+// Семантика списка сохраняется, сама строка остаётся кнопкой для клавиатуры.
+function itemRow(body, action = "", state = "") {
+  return action
+    ? `<li><button class="item ${state}" ${action}>${body}</button></li>`
+    : `<li class="item ${state}">${body}</li>`;
+}
 function item(l, now, extra = "") {
   const state = [
     now && l.end <= now ? "past" : "",
@@ -602,9 +642,10 @@ function item(l, now, extra = "") {
   const tag = l.removed ? `<span class="tag rm">отменён</span>` : l.changed ? `<span class="tag chg">замена</span>` : "";
   const sub = [extra, l.room && `каб. ${esc(l.room)}`, l.isBreak ? "" : `${l.period} урок`, l.groups.length && esc(l.groups.join(", "))].filter(Boolean).join(" · ");
   const nt = noteOf(l);
-  return `<li class="item ${state}" data-note="${esc(noteKey(l))}"><div class="t52">${ic(l.icon)}</div>
-    <div><div class="nm"><span>${esc(l.subject)}</span>${tag}</div><div class="sb">${sub}</div>${l.teacher && settings.showTeachers !== false ? `<div class="tch">${esc(l.teacher)}</div>` : ""}${nt ? `<div class="hw${nt.test ? " test" : ""}">${ic(nt.test ? "ui_flag" : "ui_list")}<span>${esc(nt.text)}</span></div>` : ""}</div>
-    <div class="amt">${l.startText}<small>${l.endText}</small></div></li>`;
+  const action = extra || l.removed || l.isBreak ? "" : `data-note="${esc(noteKey(l))}"`;
+  return itemRow(`<div class="t52">${ic(l.icon)}</div>
+    <div><div class="nm"><span>${esc(l.subject)}</span>${tag}</div><div class="sb">${sub}</div>${l.teacher && settings.showTeachers !== false ? `<div class="tch">${esc(l.teacher)}</div>` : ""}${nt ? `<div class="hw${nt.test ? " test" : ""}">${ic(nt.test ? "ui_flag" : "ui_list")}<span translate="no">${esc(nt.text)}</span></div>` : ""}</div>
+    <div class="amt">${l.startText}<small>${l.endText}</small></div>`, action, state);
 }
 
 const gearBtn = () => `<button class="rbtn" data-go="settings" aria-label="Настройки">${ic("ui_gear")}</button>`;
@@ -622,104 +663,164 @@ function avatarHtml(c) {
 }
 
 // ---------- ГЛАВНАЯ ----------
-function renderHome(now) {
-  const el = $("#view-home");
-  const c = cls();
-  const name = (settings.profile && settings.profile.name || "").trim();
-  const hdr = `<div class="hdr">
-      <button class="avatar" data-go="profile" aria-label="Профиль">${avatarHtml(c)}</button>
-      <div class="hello"><b>${c ? esc(c.name) : "Уроки"}</b><small>${longDate(now)}</small></div>
-      ${gearBtn()}
-    </div>`;
-  if (!c) {
-    el.innerHTML = hdr + `
-      <div class="hold">
-        <div class="lesson${cardBgUrl ? " photo" : ""}"${cardBgUrl ? ` style="background-image:url(${cardBgUrl})"` : ""}>
-          <div class="ls-art">${ic("ui_school")}</div>
-          <div class="ls-top"><span class="ls-status idle">Начнём</span></div>
-          <div class="ls-subj">Выбери свой класс</div>
-          <div class="ls-note">${esc(settings.school)}</div>
-        </div>
-        <div class="actions"><button class="act accent" data-go="profile">${ic("ui_school")}Выбрать класс</button>
-        <button class="act brown" data-go="profile">${ic("ui_link")}Другая школа</button></div>
-      </div>`;
+function freeDay(date) {
+  if (inHoliday(date, schoolCal())) return "Каникулы";
+  return [0, 6].includes(atTime(date, "12:00").getDay()) ? "Выходной" : "Уроков нет";
+}
+const searchButton = () => `<button class="rbtn" data-search aria-label="Поиск по расписанию">${ic("ui_search")}</button>`;
+
+function renderHome(now, lessons) {
+  clearInterval(bellTimer);
+  const el = $("#view-home"), c = cls();
+  const name = settings.profile?.name?.trim();
+  const date = ymd(now);
+  const hdr = `<header class="hdr">
+      <button class="avatar" data-go="profile" aria-label="Профиль">${c || name ? avatarHtml(c) : ic("human")}</button>
+      <div class="hello"><b>${DAY_FULL[now.getDay()]}</b><small>${[shortDate(date), name && esc(name), c && (name || store.get("avatar")) && esc(c.name)].filter(Boolean).join(" · ")}</small></div>
+      ${current && c ? searchButton() : ""}${gearBtn()}
+    </header>`;
+  if (!c || !current) {
+    el.innerHTML = hdr + noTimetable();
+    if (settings.classId) renderHomework(el, now, lessons);
     return;
   }
-  const lessons = lessonsNow();
   const st = computeState(lessons, now);
-  const today = ymd(now);
-  const todayL = lessons.filter((l) => l.date === today && !l.removed && !l.isBreak);
-  const passed = todayL.filter((l) => l.end <= now).length;
-  const pct = todayL.length ? Math.round((passed / todayL.length) * 100) : 0;
-  const changes = lessons.filter((l) => (l.changed || l.removed) && l.date >= today).length;
+  const today = lessons.filter((l) => l.date === date && !l.removed && !l.isBreak);
+  const passed = today.filter((l) => l.end <= now).length;
+  const changes = lessons.filter((l) => (l.changed || l.removed) && l.date >= date).length;
+  const progress = today.length
+    ? `<span>Сегодня · ${passed}/${today.length}</span><span class="meter" aria-hidden="true">${today.map((x) => `<i class="${x.end <= now ? "done" : x.start <= now ? "active" : ""}"></i>`).join("")}</span>`
+    : `<span>${freeDay(date)}</span>`;
 
-  const upd = base && base.fetched ? new Date(base.fetched) : null;
-  let label = "Расписание обновлено", bigHtml = upd ? `${String(upd.getHours()).padStart(2, "0")}:${String(upd.getMinutes()).padStart(2, "0")}<small> ${dayLabel(ymd(upd), now).toLowerCase()}</small>` : "—";
-  let card = `<div class="ls-top"><span class="ls-status idle">Свободно</span></div>
-    <div class="ls-subj">Уроков пока нет</div><div class="ls-empty">На ближайшие две недели в расписании пусто</div>`;
+  let card = `<section class="block empty-day"><b>${today.length ? t("bellsDone") : freeDay(date)}</b>
+    <button class="pill brown" data-go="week">Открыть неделю</button></section>`;
   if (st) {
     const l = st.lesson;
-    const isNow = st.mode === "now";
-    const left = Math.max(0, Math.ceil((l.end - now) / 60e3));
-    const until = Math.max(0, Math.ceil((l.start - now) / 60e3));
-    label = isNow ? `Сейчас идёт · ещё ${left} мин` : `${l.isBreak ? "Дальше" : "Следующий урок"} · ${dayLabel(l.date, now).toLowerCase()}`;
-    bigHtml = `${l.startText}<small> – ${l.endText}</small>`;
-    const C = 2 * Math.PI * 44;
-    const frac = isNow ? Math.min(1, Math.max(0, (l.end - now) / (l.end - l.start))) : 1;
-    const today = l.date === ymd(now);
-    let ringNum, ringCap;
-    if (isNow) { ringNum = left; ringCap = "мин"; }
-    else if (today && until < 100) { ringNum = until; ringCap = "мин до"; }
-    else if (today) { ringNum = Math.round(until / 60); ringCap = "ч до"; }
-    else { ringNum = l.startText; ringCap = dayLabel(l.date, now).toLowerCase(); }
-    card = `
-      <div class="ls-top">
-        <span class="ls-status${isNow ? " on" : " idle"}">${isNow ? "Сейчас" : l.isBreak ? "Дальше" : "Следующий"}</span>
-        ${l.changed ? `<span class="ls-chg">замена</span>` : ""}
-        <span class="ls-num">${l.isBreak ? "" : esc(l.period) + " урок"}</span>
-      </div>
-      <div class="ls-body">
-        <div>
-          <div class="ls-subj">${esc(l.subject)}</div>
-          ${l.room ? `<div class="ls-room"><small>кабинет</small><b>${esc(l.room)}</b></div>` : ""}
-        </div>
-        <div class="ls-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="tr" cx="50" cy="50" r="44"/><circle class="pr" cx="50" cy="50" r="44"
-          stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - frac)}"/></svg><div><b${typeof ringNum === "number" ? ` data-count="${ringNum}"` : ""}>${ringNum}</b><small>${ringCap}</small></div></div>
-      </div>
-      <div class="ls-cells">
-        <div><small>начало</small><b>${l.startText}</b></div>
-        <div><small>конец</small><b>${l.endText}</b></div>
-        <div><small>${l.groups.length ? "группа" : "день"}</small><b>${esc(l.groups.length ? l.groups.join(", ") : dayLabel(l.date, now))}</b></div>
-      </div>`;
+    const active = st.mode === "now";
+    const left = Math.ceil(((active ? l.end : l.start) - now) / 60000);
+    const frac = active ? (l.end - now) / (l.end - l.start) : 1;
+    const status = active ? "Сейчас" : l.date === date ? "Следующий урок" : `${dayLabel(l.date, now)} · ${shortDate(l.date)}`;
+    const details = [l.room && `каб. <b>${esc(l.room)}</b>`, l.groups.length && esc(l.groups.join(", "))].filter(Boolean);
+    const teacher = settings.showTeachers !== false && l.teacher;
+    const next = st.rest.find((x) => !x.isBreak);
+    const tag = l.isBreak ? "div" : "button";
+    const timer = left < 100 && l.date === date;
+    card = `<section class="lesson-stack">
+      <${tag} class="now-card${cardBgUrl ? " photo" : ""}"${l.isBreak ? "" : ' id="lessonCard"'}>
+        <span class="now-line"><strong>${status}${l.changed ? " · замена" : ""}</strong><time>${l.startText}–${l.endText}</time></span>
+        <span class="now-body">
+          <span class="now-info"><b>${esc(l.subject)}</b>
+            ${details.length ? `<span>${details.join(" · ")}</span>` : ""}
+            ${teacher ? `<small>${esc(teacher)}</small>` : ""}
+          </span>
+          ${timer ? `<span class="minutes"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"/><circle cx="50" cy="50" r="46" pathLength="100" stroke-dasharray="${100 * frac} 100"/></svg>
+            <b>${left}</b><small>${active ? "мин" : "мин до"}</small></span>` : `<span class="now-icon">${ic(l.icon)}</span>`}
+        </span>
+      </${tag}>
+      ${next ? `<button class="next-row" id="nextLesson">
+        <span class="subject-icon">${ic(next.icon)}</span>
+        <span><small>Дальше${next.changed ? " · замена" : ""}</small><b>${esc(next.subject)}</b></span>
+        <span><b>${next.startText}</b><small>${esc(next.room)}</small></span>
+      </button>` : ""}
+    </section>`;
   }
-  const next = st ? st.rest.find((x) => !x.isBreak) || st.rest[0] : null;
-  el.innerHTML = hdr + `
-    <div class="bal-wrap">
-      <div class="bal-label">${label}</div>
-      <div class="bal"><div class="coin">${ic(st ? st.lesson.icon : "ui_clock")}</div><div class="big">${bigHtml}</div>
-</div>
-    </div>
-    <div class="hold">
-      <div class="lesson${cardBgUrl ? " photo" : ""}${st && !st.lesson.isBreak ? " tap" : ""}"${cardBgUrl ? ` style="background-image:url(${cardBgUrl})"` : ""}${st && !st.lesson.isBreak ? ` id="lessonCard" role="button" tabindex="0" aria-label="Подробнее об уроке"` : ""}>${card}</div>
-    </div>
-    ${changes ? `<button class="chg-strip" data-go="changes"><i></i><span>${changes} ${plural(changes, "замена", "замены", "замен")} ${t("в расписании")}</span>${ic("ui_arrow")}</button>` : ""}
-    ${st ? `<div class="tiles">
-      <div class="tile dark">
-        <div class="tile-h"><span class="dotic">${ic("ui_calendar")}</span>Уроки<br>сегодня</div>
-        ${todayL.length ? `<div class="ring"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="42"/><circle class="pr" cx="50" cy="50" r="42"
-          stroke-dasharray="${2 * Math.PI * 42}" stroke-dashoffset="${2 * Math.PI * 42 * (1 - pct / 100)}"/></svg><b><span data-count="${pct}">${pct}</span><small>%</small></b></div>` : `<div class="big2 quiet">Выходной</div>`}
-        ${todayL.length ? `<div class="cap">Прошло: <b>${passed}/${todayL.length}</b> ${plural(todayL.length, "урока", "уроков", "уроков")}</div>` : ""}
-      </div>
-      <div class="tile brown">
-        <div class="tile-h">Дальше</div>
-        ${next ? `<div class="big2">${esc(next.subject)}</div><div class="meta">${next.startText}${next.room ? " · каб. " + esc(next.room) : ""}</div>`
-              : `<div class="big2">Это последний урок</div>`}
-      </div>
-    </div>` : ""}`;
-  const lc = $("#lessonCard");
-  if (lc) { const open = () => editNote(st.lesson, true); lc.onclick = open; lc.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } }; }
-  renderHomework(el, now);
-  renderBells(el, now);
+  const warning = loadFailed || current.offline || !navigator.onLine || isStale(current);
+  el.innerHTML = hdr + (warning ? syncStatus() : "") + card + `
+    ${st || today.length ? `<button data-go="week" class="day-progress">${progress}${ic("ui_arrow")}</button>` : ""}
+    <div class="quick-actions">
+      <button data-bag>${ic("ui_bag")}Что взять</button>
+      <button data-go="changes">${ic("ui_swap")}Замены${changes ? `<b>${changes}</b>` : ""}</button>
+    </div>`;
+  if (cardBgUrl && st) $(".now-card", el).style.backgroundImage = `linear-gradient(#000a, #000a), url("${cardBgUrl}")`;
+  if ($("#lessonCard")) $("#lessonCard").onclick = () => editNote(st.lesson, true);
+  if ($("#nextLesson")) $("#nextLesson").onclick = () => editNote(st.rest.find((x) => !x.isBreak), true);
+  renderHomework(el, now, lessons);
+  renderBells(el, now, today.length > 0);
+  if (!warning) el.insertAdjacentHTML("beforeend", syncStatus());
+}
+
+// Поиск и сборы используют то же расписание с учётом выбранных групп.
+function toolSheet(title, body) {
+  const sheet = openSheet(`<div class="sheet-h"><b>${title}</b><button class="pill brown sm" data-close>Готово</button></div>${body}`, { label: title });
+  $("[data-close]", sheet).onclick = closeSheet;
+  return sheet;
+}
+function openSearch() {
+  const now = new Date();
+  const first = ymd(mondayOf(now));
+  const last = addDaysStr(first, 13);
+  const normalize = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[-–\s]/g, "");
+  const entries = lessonsNow().filter(l => !l.isBreak && l.date >= first && l.date <= last)
+    .sort((a, b) => Number(a.end <= now) - Number(b.end <= now) || a.start - b.start)
+    .map(l => ({ l, terms: [l.subject, l.room, l.teacher].filter(Boolean).map(normalize) }));
+  const sheet = toolSheet("Поиск по расписанию", `
+    <input id="searchBox" type="search" autocomplete="off" placeholder="Предмет, учитель, кабинет" aria-label="Предмет, учитель, кабинет">
+    <small class="note">${shortDate(first)} – ${shortDate(last)}</small>
+    <div id="searchResults" aria-live="polite"></div>`);
+  const input = $("#searchBox", sheet);
+  const results = $("#searchResults", sheet);
+  const update = () => {
+    const q = normalize(input.value);
+    const found = entries.filter(({ l, terms }) => q ? terms.some(x => x.includes(q)) : l.end > now && !l.removed);
+    const visible = q ? found : found.slice(0, 3);
+    results.innerHTML = visible.length ? visible.map(({ l }, i) => `
+      <button class="result" data-result="${i}">
+        <span><small>${dayLabel(l.date, now)} · ${shortDate(l.date)} · ${l.startText}–${l.endText}</small>
+          <b>${esc(l.subject)}${l.removed ? " · отменён" : l.changed ? " · замена" : ""}</b>
+          ${l.teacher && settings.showTeachers !== false ? `<small>${esc(l.teacher)}</small>` : ""}
+        </span><b>${esc(l.room)}</b>
+      </button>`).join("") : `<p class="note">${q ? "Ничего не найдено" : "Уроков пока нет"}</p>`;
+    translateDom(results);
+    results.onclick = (e) => {
+      const row = e.target.closest("[data-result]");
+      if (!row) return;
+      selectedDate = visible[row.dataset.result].l.date;
+      weekOffset = selectedDate >= addDaysStr(first, 7) ? 1 : 0;
+      closeSheet();
+      if (view === "week") render(); else go("week");
+      const target = $("#view-week .dtile.sel");
+      target?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    };
+  };
+  input.oninput = update;
+  update();
+  input.focus();
+}
+
+function openBag() {
+  const today = ymd(new Date());
+  const future = lessonsNow().filter(l => l.date > today && !l.removed && !l.isBreak);
+  const date = future[0]?.date;
+  if (!date) {
+    const sheet = toolSheet("Что взять", `<p>Следующий учебный день пока неизвестен.</p>
+      <button class="pill white" data-retry>Обновить</button>`);
+    $("[data-retry]", sheet).onclick = closeSheet;
+    return;
+  }
+  const key = `bag.${settings.school}.${settings.classId}`;
+  const previous = store.get(key, null);
+  const checked = new Set(previous?.date === date ? previous.checked : []);
+  const day = future.filter(l => l.date === date);
+  const tasks = usesTahvel() && tahvel ? tahvel.tasks.filter(x => x.date === date) : [];
+  const rows = day.map((l, i) => {
+    const n = noteOf(l);
+    return `<label class="bag-row">
+      <input type="checkbox" data-index="${i}" ${checked.has(l.startText) ? "checked" : ""}>
+      <span><b>${esc(l.subject)}</b>
+      ${n ? `<small class="hw">${n.test ? ic("ui_flag") + "Контрольная" : ""} <span translate="no">${esc(n.text)}</span></small>` : ""}</span>
+      <time>${l.startText}</time></label>`;
+  });
+  const sheet = toolSheet("Что взять", `<div class="bag-date">${longDate(atTime(date, "12:00"))} <output></output></div>
+    ${rows.join("")}${tasks.length ? `<h3>Задания · Tahvel</h3><ul class="items">${tasks.map(taskRow).join("")}</ul>` : ""}`);
+  const count = () => { $("output", sheet).textContent = `${sheet.querySelectorAll("input:checked").length}/${day.length}`; };
+  sheet.onchange = (e) => {
+    const time = day[e.target.dataset.index].startText;
+    if (e.target.checked) checked.add(time); else checked.delete(time);
+    if (!store.set(key, { date, checked: [...checked] })) toast("Не удалось сохранить", 3500, "err");
+    count();
+  };
+  count();
 }
 
 // ---------- «Что задано» и кнопки дневника на главной ----------
@@ -741,25 +842,26 @@ function renderTests(el, now) {
     const n = daysUntil(x.date, now);
     const when = n === 0 ? t("сегодня") : n === 1 ? t("завтра") : `${n} ${plural(n, "день", "дня", "дней")}`;
     const subj = x.v.subject || "";
-    return `<li class="item${n <= 1 ? " soon" : ""}" data-note="${esc(x.key)}"><div class="t52">${ic(iconForSubj(subj))}</div>
-      <div><div class="nm"><span>${esc(subj)}</span></div><div class="sb">${dayLabel(x.date, now)} · ${hmText(x.time)}</div>${x.v.text ? `<div class="hw test">${ic("ui_flag")}<span>${esc(x.v.text)}</span></div>` : ""}</div>
-      <div class="cd">${n > 1 ? `<b>${n}</b><small>${plural(n, "день", "дня", "дней")}</small>` : `<b class="w">${when}</b>`}</div></li>`;
+    return `<li><button class="item${n <= 1 ? " soon" : ""}" data-note="${esc(x.key)}"><div class="t52">${ic(iconForSubj(subj))}</div>
+      <div><div class="nm"><span>${esc(subj)}</span></div><div class="sb">${dayLabel(x.date, now)} · ${hmText(x.time)}</div>${x.v.text ? `<div class="hw test">${ic("ui_flag")}<span translate="no">${esc(x.v.text)}</span></div>` : ""}</div>
+      <div class="cd">${n > 1 ? `<b>${n}</b><small>${plural(n, "день", "дня", "дней")}</small>` : `<b class="w">${when}</b>`}</div></button></li>`;
   }).join("")}</ul>`;
   el.appendChild(box);
 }
-function renderHomework(el, now) {
+function renderHomework(el, now, lessons) {
   renderTests(el, now);
   const today = ymd(now);
-  const all = lessonsNow().filter((l) => l.date >= today && !l.removed && noteOf(l) && !noteOf(l).test).slice(0, 6);
+  const byKey = notes();
+  const all = lessons.filter((l) => l.date >= today && !l.removed && byKey[noteKey(l)] && !byKey[noteKey(l)].test).slice(0, 6);
   const tv = tahvel && usesTahvel() ? tahvel.tasks.filter((x) => x.date && x.date >= today).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, 5) : [];
   const box = document.createElement("section");
   box.className = "block hw-block";
   box.innerHTML = `<div class="block-h">${ic("ui_list")}Что задано</div>
-    ${all.length ? `<ul class="items">${all.map((l) => `<li class="item" data-note="${esc(noteKey(l))}"><div class="t52">${ic(l.icon)}</div>
-      <div><div class="nm"><span>${esc(l.subject)}</span></div><div class="sb">${dayLabel(l.date, now)} · ${l.startText}</div><div class="hw">${esc(noteOf(l).text)}</div></div><div></div></li>`).join("")}</ul>`
-      : tv.length ? "" : `<small class="note">Нажми на урок в «Неделе», чтобы записать ДЗ или заметку.</small>`}
-    ${tv.length ? `<ul class="items">${tv.map((x) => `<li class="item" data-go="diary"><div class="t52">${ic(iconForSubj(x.subject))}</div>
-      <div><div class="nm"><span>${esc(subjTr(x.subject) || "Tahvel")}</span><span class="tag tvtag">Tahvel</span></div><div class="sb">${dayLabel(x.date, now)}</div><div class="hw">${esc(x.text)}</div></div><div></div></li>`).join("")}</ul>` : ""}
+    ${all.length ? `<ul class="items">${all.map((l) => `<li><button class="item" data-note="${esc(noteKey(l))}"><div class="t52">${ic(l.icon)}</div>
+      <div><div class="nm"><span>${esc(l.subject)}</span></div><div class="sb">${dayLabel(l.date, now)} · ${l.startText}</div><div class="hw" translate="no">${esc(byKey[noteKey(l)].text)}</div></div><div></div></button></li>`).join("")}</ul>`
+      : tv.length ? "" : `<small class="note">Заданий нет.</small><button class="pill brown" data-go="week">Добавить к уроку</button>`}
+    ${tv.length ? `<ul class="items">${tv.map((x) => `<li><button class="item" data-go="diary"><div class="t52">${ic(iconForSubj(x.subject))}</div>
+      <div><div class="nm"><span>${esc(subjTr(x.subject) || "Tahvel")}</span><span class="tag tvtag">Tahvel</span></div><div class="sb">${dayLabel(x.date, now)}</div><div class="hw" translate="no">${esc(x.text)}</div></div><div></div></button></li>`).join("")}</ul>` : ""}
     ${diaryButtonsHtml()}`;
   el.appendChild(box);
   bindDiaryButtons(box);
@@ -767,14 +869,13 @@ function renderHomework(el, now) {
 
 // ---------- звонки и отсчёт до перемены ----------
 let bellTimer = null;
-function renderBells(el, now) {
+function renderBells(el, now, hasToday) {
   clearInterval(bellTimer);
   const per = Object.values(base.periods || {}).filter((p) => p.start && p.end)
     .map((p) => ({ name: p.name, s: p.start, e: p.end }))
     .sort((a, b) => (a.s < b.s ? -1 : 1));
   if (!per.length) return;
   const today = ymd(now);
-  const hasToday = lessonsNow().some((l) => l.date === today && !l.removed && !l.isBreak);
   const at = (hm) => atTime(today, hm);
   const rows = per.map((p, i) => {
     const next = per[i + 1];
@@ -794,7 +895,7 @@ function renderBells(el, now) {
   const tick = () => {
     const n = new Date();
     let target = null, label = t("bellsDone");
-    if (!hasToday) { $("#bellLabel").textContent = "Сегодня звонков нет"; $("#bellCount").hidden = true; return; }
+    if (!hasToday) { $("#bellLabel").textContent = translateText("Сегодня звонков нет"); $("#bellCount").hidden = true; return; }
     for (let i = 0; i < per.length; i++) {
       const s = at(per[i].s), e = at(per[i].e);
       if (n < s) { target = s; label = i === 0 ? t("toFirst") : t("toLesson"); break; }
@@ -813,29 +914,20 @@ function renderBells(el, now) {
     $("#bellCount").textContent = h ? `${h}:${pad(m)}:${pad(x)}` : `${m}:${pad(x)}`;
   };
   tick();
-  bellTimer = setInterval(() => { if (view === "home") tick(); else clearInterval(bellTimer); }, 1000);
+  if (hasToday) bellTimer = setInterval(() => { if (view === "home" && !document.hidden) tick(); else clearInterval(bellTimer); }, 1000);
 }
 
 // ---------- НЕДЕЛЯ ----------
-function renderWeek(now) {
+function renderWeek(now, lessons) {
   const el = $("#view-week");
-  const lessons = lessonsNow();
   const mon = addDays(mondayOf(now), weekOffset * 7);
   const today = ymd(now);
-  const dates = [];
-  for (let i = 0; i < 7; i++) {
-    const d = addDays(mon, i);
-    if ((i >= 5) && !lessons.some((l) => l.date === ymd(d))) continue;
-    dates.push(ymd(d));
-  }
-  if (!selectedDate || !dates.includes(selectedDate)) {
-    const st = computeState(lessons, now);
-    selectedDate = weekOffset === 0 && st && dates.includes(st.lesson.date) ? st.lesson.date : dates.find((d) => d >= today) || dates[0];
-  }
+  const dates = Array.from({ length: 7 }, (_, i) => ymd(addDays(mon, i)));
+  if (!dates.includes(selectedDate)) selectedDate = weekOffset === 0 ? today : dates[0];
   const marks = new Set(lessons.filter((l) => l.changed || l.removed).map((l) => l.date));
   const sel = atTime(selectedDate, "00:00");
   const day = lessons.filter((l) => l.date === selectedDate);
-  el.innerHTML = weekHead() + `
+  el.innerHTML = weekHead() + syncStatus(true) + `
     <div class="seg wk-seg">
       <button class="${weekOffset === 0 ? "on" : ""}" data-week="0">Эта</button>
       <button class="${weekOffset === 1 ? "on" : ""}" data-week="1">Следующая</button>
@@ -844,25 +936,55 @@ function renderWeek(now) {
     <div class="week">${dates.map((ds) => {
       const d = atTime(ds, "00:00");
       const c = [ds === selectedDate ? "sel" : "", ds < today ? "past" : "", ds === today ? "today" : "", marks.has(ds) ? "chg" : ""].join(" ");
-      return `<div><div class="wd">${DAY_SHORT[d.getDay()]}</div><button class="dtile ${c}" data-d="${ds}" aria-label="${longDate(d)}">${d.getDate()}</button></div>`;
+      return `<button class="dtile ${c}" data-d="${ds}" aria-pressed="${ds === selectedDate}" aria-label="${longDate(d)}${marks.has(ds) ? " · Замены" : ""}"><span class="wd">${DAY_SHORT[d.getDay()]}</span>${d.getDate()}</button>`;
     }).join("")}</div>
     <div class="sechdr">${ic("ui_calendar")}<span>${longDate(sel)}</span>
       ${weekOffset !== 0 || selectedDate !== today ? `<button class="pill brown sm" data-today>${t("Сегодня")}</button>` : ""}</div>
-    <ul class="items">${day.length ? withBreaks(day, now) : `<li class="empty">Уроков нет</li>`}</ul>`;
+    <ul class="items">${day.length ? withBreaks(day, now) : `<li class="empty">${freeDay(selectedDate)}</li>`}</ul>
+    ${!syncStatus(true) ? syncStatus() : ""}`;
   el.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { selectedDate = b.dataset.d; render(); }));
   el.querySelectorAll("[data-week]").forEach((b) => (b.onclick = () => { weekOffset = Number(b.dataset.week); selectedDate = null; render(); }));
   const td = $("[data-today]", el);
-  if (td) td.onclick = () => { weekOffset = 0; selectedDate = null; render(); };
+  if (td) td.onclick = () => { weekOffset = 0; selectedDate = today; render(); };
 }
 
 function weekHead() {
   return `<div class="wk-head"><h1 class="title">${t("Неделя")}</h1>
+    ${current ? searchButton() : ""}
     <button class="rbtn" data-go="friend" aria-label="${t("withFriend")}">${ic("group")}</button>
     <button class="rbtn" data-more aria-label="${t("Ещё")}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div>`;
 }
+// Свайп не перехватывает вертикальную прокрутку, поля и горизонтальные списки.
+for (const el of document.querySelectorAll("#view-week, #view-regular, #view-friend")) {
+  let start;
+  el.addEventListener("touchstart", (e) => {
+    start = e.touches.length === 1 && !e.target.closest(".dayrail,.chips,select,input") ? e.touches[0] : null;
+  }, { passive: true });
+  el.addEventListener("touchcancel", () => { start = null; });
+  el.addEventListener("touchend", (e) => {
+    if (!start) return;
+    const dx = e.changedTouches[0].clientX - start.clientX;
+    const dy = e.changedTouches[0].clientY - start.clientY;
+    start = null;
+    if (Math.abs(dx) < 56 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    const days = [...el.querySelectorAll("[data-d], .chip[data-dow], [data-fd]")];
+    const index = days.findIndex((b) => b.classList.contains("sel"));
+    if (index < 0) return;
+    const step = dx < 0 ? 1 : -1;
+    const adjacent = days[index + step];
+    if (adjacent) adjacent.click();
+    else if (view === "week" && [0, 1].includes(weekOffset + step)) {
+      weekOffset += step;
+      selectedDate = addDaysStr(selectedDate, step);
+      render();
+    }
+  }, { passive: true });
+}
+
 /** Окошко снизу: закрывается тапом мимо, кнопкой «назад» и смахиванием вниз. */
 function openSheet(html, { label = "", onClose } = {}) {
   closeSheet();
+  $("#toast").hidden = true;
   const wrap = document.createElement("div");
   wrap.className = "sheet-wrap";
   wrap.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(label)}"><i class="sheet-grip" aria-hidden="true"></i>${html}</div>`;
@@ -870,6 +992,10 @@ function openSheet(html, { label = "", onClose } = {}) {
   translateDom(wrap);
   requestAnimationFrame(() => wrap.classList.add("on"));
   const sheet = wrap.firstElementChild;
+  const previous = document.activeElement;
+  wrap._returnFocus = () => previous?.focus({ preventScroll: true });
+  sheet.tabIndex = -1;
+  sheet.focus({ preventScroll: true });
   let y0 = null;
   sheet.addEventListener("touchstart", (e) => { y0 = sheet.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
   sheet.addEventListener("touchmove", (e) => { if (y0 == null) return; const d = Math.max(0, e.touches[0].clientY - y0); sheet.style.transform = `translateY(${d}px)`; }, { passive: true });
@@ -883,10 +1009,10 @@ function closeSheet() {
   if (!w) return false;
   if (w._onClose) w._onClose();
   w.remove();
+  w._returnFocus?.();
   return true;
 }
 function openWeekMenu() {
-  const now = new Date();
   const ds = view === "week" ? selectedDate : null;
   const hasDay = ds && lessonsNow().some((l) => l.date === ds && !l.removed);
   const sheet = openSheet(`<div class="menu-list">
@@ -902,7 +1028,6 @@ function openWeekMenu() {
     else if (b.dataset.m === "ics") exportCalendar();
     else openGroups();
   };
-  void now;
 }
 function openGroups() {
   const box = $("#groupFields");
@@ -915,6 +1040,7 @@ function openGroups() {
   });
   if (!box.children.length) box.innerHTML = `<p class="note">${t("В этом классе нет деления на группы")}</p>`;
   sheet.querySelector(".sheet-body").appendChild(box);
+  translateDom(box);
   sheet.querySelector("[data-close]").onclick = closeSheet;
 }
 
@@ -923,33 +1049,36 @@ function changeRowsFor(items, classId) {
   return buildLessons(base, classId, { ...settings, groups: {}, subjGroups: {}, subjPick: {} }, items, dict).filter((l) => l.changed || l.removed);
 }
 
-function renderChanges(now) {
+function renderChanges(now, lessons) {
   const el = $("#view-changes");
   const today = ymd(now);
   let rows = [];
-  if (changesScope === "mine") rows = lessonsNow().filter((l) => (l.changed || l.removed) && l.date >= today).map((l) => ({ l, cls: "" }));
+  if (changesScope === "mine") rows = lessons.filter((l) => (l.changed || l.removed) && l.date >= today).map((l) => ({ l, cls: "" }));
   else if (schoolChanges) rows = schoolChanges.rows.filter((r) => r.l.date >= today);
   let list = "";
+  const partial = changesScope === "school" && schoolChanges?.failed;
   if (changesScope === "school" && !schoolChanges) list = `<li class="empty" id="schoolLoading">Загружаю замены всех классов…</li>`;
-  else if (!rows.length) list = `<li class="empty">Замен нет${changesScope === "mine" ? " у твоего класса" : ""}</li>`;
+  else if (!rows.length && !partial) list = `<li class="empty">Замен нет${changesScope === "mine" ? " у твоего класса" : ""}</li>`;
   else {
     rows.sort((a, b) => a.l.start - b.l.start || a.cls.localeCompare(b.cls, "ru", { numeric: true }));
     let last = "";
     for (const { l, cls } of rows) {
       if (l.date !== last) {
         last = l.date;
-        list += `</ul><div class="sechdr">${ic("ui_calendar")}<span>${dayLabel(l.date, now)} · ${atTime(l.date, "00:00").getDate()} ${MONTHS[atTime(l.date, "00:00").getMonth()]}</span></div><ul class="items">`;
+        list += `${list ? "</ul>" : ""}<div class="sechdr">${ic("ui_calendar")}<span>${dayLabel(l.date, now)} · ${atTime(l.date, "00:00").getDate()} ${MONTHS[atTime(l.date, "00:00").getMonth()]}</span></div><ul class="items">`;
       }
       list += item(l, null, cls ? `<b class="cls">${esc(cls)}</b>` : "");
     }
   }
   el.innerHTML = `
-    <h1 class="title">Замены<small>${rows.length ? `${rows.length} ${plural(rows.length, "изменение", "изменения", "изменений")} впереди` : "Обновляются автоматически"}</small></h1>
+    <h1 class="title">Замены</h1>
     <div class="pills">
       <button class="pill ${changesScope === "mine" ? "white" : "brown"}" data-scope="mine">Мой класс</button>
       <button class="pill ${changesScope === "school" ? "white" : "brown"}" data-scope="school">Вся школа</button>
     </div>
-    <ul class="items">${list}</ul>`;
+    ${partial ? `<div class="sync warning" role="status">Не все классы загружены<button data-retry>Повторить</button></div>` : ""}
+    ${rows.length ? list + "</ul>" : `<ul class="items">${list}</ul>`}
+    ${syncStatus()}`;
   el.querySelectorAll("[data-scope]").forEach((b) => (b.onclick = () => {
     if (b.dataset.scope === changesScope) return;
     changesScope = b.dataset.scope;
@@ -960,20 +1089,25 @@ function renderChanges(now) {
 
 async function loadSchoolChanges(force) {
   if (schoolChanges && !force && Date.now() - schoolChanges.fetched < (CHECK_MIN - 2) * 60e3) return render();
+  const request = ++schoolRequest;
   const rows = [];
   const classes = base.classes;
-  let done = 0;
+  let done = 0, failed = false;
   const work = classes.map((c) => async () => {
+    if (request !== schoolRequest) return;
     try {
-      const cur = c.id === settings.classId && current ? current : await loadCurrentFor(c.id, false, c.id !== settings.classId);
+      const cur = c.id === settings.classId && current ? current : await loadCurrentFor(c.id, force, c.id !== settings.classId);
+      if (request !== schoolRequest) return;
+      if (cur.offline) failed = true;
       changeRowsFor(cur.items, c.id).forEach((l) => rows.push({ l, cls: c.name }));
-    } catch {}
+    } catch { failed = true; }
     done++;
     const el = $("#schoolLoading");
-    if (el) el.textContent = `Загружаю замены всех классов… ${done}/${classes.length}`;
+    if (el) el.textContent = translateText(`Загружаю замены всех классов… ${done}/${classes.length}`);
   });
   await Promise.all(Array.from({ length: native ? 4 : 8 }, async () => { while (work.length) await work.shift()(); }));
-  schoolChanges = { fetched: Date.now(), rows };
+  if (request !== schoolRequest) return;
+  schoolChanges = { fetched: Date.now(), rows, failed };
   if (view === "changes") render();
 }
 
@@ -987,7 +1121,7 @@ function renderRegular(now) {
   const ds = ymd(addDays(mon, regularDow));
   const day = lessons.filter((l) => l.date === ds);
   const n = day.filter((l) => !l.isBreak).length;
-  el.innerHTML = weekHead() + `
+  el.innerHTML = weekHead() + syncStatus(true) + `
     <div class="seg wk-seg">
       <button data-week-go="0">Эта</button>
       <button data-week-go="1">Следующая</button>
@@ -1030,9 +1164,9 @@ function applyFriendLink(text) {
   if (!o || !o.c) { toast("Ссылка не читается", 3500, "err"); return true; }
   if (o.s !== settings.school) { toast(`Друг из другой школы (${o.s}). Сравнение работает внутри одной школы`, 5000, "err"); return true; }
   settings.friend = { classId: String(o.c), groups: o.g || {} };
-  friendCur = null; saveSettings();
+  friendCur = null; friendError = false; saveSettings();
   toast("Расписание друга добавлено", 3500, "ok");
-  go("friend"); loadFriend();
+  if (view === "friend") { loadFriend(); render(); } else go("friend");
   return true;
 }
 function showMyQr() {
@@ -1053,6 +1187,7 @@ function showMyQr() {
   const close = () => dlg.remove();
   dlg.onclick = (e) => { if (e.target === dlg) close(); };
   $("#qrClose").onclick = close;
+  $("#qrClose").focus();
   $("#qrCopy").onclick = async () => {
     try { if (native && native.copy) native.copy(link); else await navigator.clipboard.writeText(link); toast("Ссылка скопирована", 3000, "ok"); }
     catch { toast(link, 8000); }
@@ -1062,14 +1197,25 @@ function showMyQr() {
 // ---------- СРАВНЕНИЕ С ДРУГОМ ----------
 let friendDate = null;
 let friendCur = null;
-async function loadFriend() {
-  const id = settings.friend && settings.friend.classId;
+let friendError = false, friendLoading = false, friendRequest = 0;
+async function loadFriend(force = false) {
+  const id = settings.friend?.classId;
+  const request = ++friendRequest;
   friendCur = null;
-  if (!id) return render();
-  try { friendCur = await loadCurrentFor(id, false, true); } catch { toast(t("noNet")); }
+  friendError = false;
+  friendLoading = !!id;
+  if (!id) return;
+  try {
+    const data = await loadCurrentFor(id, force, true);
+    if (request === friendRequest) friendCur = data;
+  } catch {
+    if (request === friendRequest) friendError = true;
+  }
+  if (request !== friendRequest) return;
+  friendLoading = false;
   if (view === "friend") render();
 }
-function renderFriend(now) {
+function renderFriend(now, lessons) {
   const el = $("#view-friend");
   const fid = settings.friend && settings.friend.classId;
   const mon = mondayOf(now);
@@ -1078,7 +1224,7 @@ function renderFriend(now) {
   const opts = base.classes.map((c) => `<option value="${esc(c.id)}" ${c.id === fid ? "selected" : ""}>${esc(c.name)}</option>`).join("");
   let body = `<p class="empty">${t("pickFriend")}</p>`;
   if (fid && friendCur) {
-    const mine = lessonsNow().filter((l) => l.date === friendDate && !l.removed);
+    const mine = lessons.filter((l) => l.date === friendDate && !l.removed);
     const his = buildLessons(base, fid, { ...settings, groups: (settings.friend && settings.friend.groups) || {} }, friendCur.items, dict)
       .filter((l) => l.date === friendDate && !l.removed);
     const per = Object.values(base.periods).filter((p) => p.start && p.end).sort((a, b) => (a.start < b.start ? -1 : 1));
@@ -1107,7 +1253,10 @@ function renderFriend(now) {
       </div>
       <div class="fhead"><span></span><b>${t("me")}</b><b>${esc(fname)}</b></div>
       <ul class="frows">${rows || `<li class="empty">${t("noLessons")}</li>`}</ul>`;
-  } else if (fid) body = `<p class="empty">${t("loading")}</p>`;
+  } else if (fid) body = friendError
+    ? `<div class="sync warning" role="status">Не удалось обновить<button data-friend-retry>Повторить</button></div>`
+    : `<p class="empty">${t("loading")}</p>`;
+  if (friendCur?.offline) body = `<div class="sync warning">Сохранено · ${timestamp(friendCur.fetched)}<button data-friend-retry>Повторить</button></div>` + body;
   el.innerHTML = topbar("<span></span>", "week") + `
     <h1 class="title">${t("withFriend")}</h1>
     <div class="fqr"><button class="act accent" id="myQr">${ic("ui_qr")}Мой QR-код</button>
@@ -1118,29 +1267,39 @@ function renderFriend(now) {
     ${body}`;
   $("#myQr").onclick = showMyQr;
   $("#friendLinkGo").onclick = () => { if (!applyFriendLink($("#friendLink").value)) toast("Вставь ссылку вида …#f=…", 3500, "err"); };
-  $("#friendSel").onchange = (e) => { settings.friend = { classId: e.target.value || null, groups: {} }; saveSettings(); loadFriend(); };
+  $("#friendSel").onchange = (e) => { settings.friend = { classId: e.target.value || null, groups: {} }; saveSettings(); loadFriend(); render(); };
   el.querySelectorAll("[data-fd]").forEach((b) => (b.onclick = () => { friendDate = b.dataset.fd; render(); }));
-  if (fid && !friendCur) loadFriend();
+  const retryBtn = $("[data-friend-retry]", el);
+  if (retryBtn) retryBtn.onclick = () => { loadFriend(true); render(); };
+  if (fid && !friendCur && !friendError && !friendLoading) loadFriend();
 }
 
 // ---------- навигация и отрисовка ----------
 function go(v) {
-  if (v === view) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
-  animateNext = true;
-  if (!settings.classId && ["week", "changes", "regular"].includes(v)) v = "profile";
+  if (v === view) { window.scrollTo({ top: 0 }); return; }
+  if (!settings.classId && ["week", "changes", "regular", "friend"].includes(v)) return beginSetup();
+  if (v === "profile") {
+    PARENT.profile = view === "settings" ? "settings" : "home";
+    $("#view-profile > .topbar button").dataset.go = PARENT.profile;
+  }
+  if (v !== "profile") { setupStep = 0; $("#groupFields").hidden = false; }
   if (v === "dgrades" && view === "diary") dFilter = "";
   view = v;
   store.set("view", ["settings", "profile", "widget"].includes(v) ? "home" : ["dtasks", "dgrades", "dabs", "dstip", "dsubj"].includes(v) ? "diary" : v);
   closeSheet();
   if (v === "settings" || v === "profile") openSettings();
   if (v === "widget") { readPlaced(); fillWidget(); }
-  if (v === "changes" && changesScope === "school") loadSchoolChanges(false);
+  if (v === "changes" && changesScope === "school" && base && current) loadSchoolChanges(false);
   render();
   window.scrollTo({ top: 0 });
 }
 document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-search]")) return openSearch();
+  if (e.target.closest("[data-bag]")) return openBag();
+  if (e.target.closest("[data-retry]")) return retry();
+  if (e.target.closest("[data-setup]")) return beginSetup();
   const b = e.target.closest("[data-go]");
-  if (b) { go(b.dataset.go); return; }
+  if (b) { b.closest(".note-dlg")?.remove(); go(b.dataset.go); return; }
   const sh = e.target.closest("[data-share]");
   if (sh) { shareDay(sh.dataset.share); return; }
   if (e.target.closest("[data-ics]")) { exportCalendar(); return; }
@@ -1156,6 +1315,7 @@ const PARENT = { widget: "settings", settings: "home", profile: "home", friend: 
   dtasks: "diary", dgrades: "diary", dabs: "diary", dstip: "diary" };
 window.__back = () => {
   if (closeStandby()) return 1;
+  if (setupStep) { goBackStep(); return 1; }
   if (closeSheet()) return 1;
   const nd = document.querySelector(".note-dlg");
   if (nd) { nd.remove(); return 1; }
@@ -1170,54 +1330,42 @@ function render() {
   const vv = ["dtasks", "dgrades", "dabs", "dstip", "dsubj"].includes(view) ? "dlist" : view;
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.dataset.view !== vv));
   const tabOf = vv === "dlist" ? "diary" : vv === "regular" || vv === "friend" ? "week" : view;
-  document.querySelectorAll("#tabbar [data-go]").forEach((b) => b.classList.toggle("on", b.dataset.go === tabOf));
+  $("#tabbar").hidden = !!setupStep;
+  document.querySelectorAll("#tabbar [data-go]").forEach((b) => {
+    b.classList.toggle("on", b.dataset.go === tabOf);
+    if (b.dataset.go === tabOf) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
   // кнопка «Оценки» — в приложении, когда школа ведёт дневник в Tahvel (или он уже загружен)
   $("#diaryTab").hidden = !(native && native.getTahvel && (usesTahvel() || tahvel));
   const today = ymd(now);
-  const hasChanges = lessonsNow().some((l) => (l.changed || l.removed) && l.date >= today);
+  const lessons = lessonsNow();
+  const hasChanges = lessons.some((l) => (l.changed || l.removed) && l.date >= today);
   $("#changesDot").hidden = !hasChanges;
-  if (view === "home") renderHome(now);
+  if (view === "home") renderHome(now, lessons);
   else if (view === "diary") renderDiary(now);
   else if (["dtasks", "dgrades", "dabs", "dstip", "dsubj"].includes(view)) renderDList(now);
-  else if (!base || !settings.classId) { /* настройки */ }
-  else if (view === "week") renderWeek(now);
-  else if (view === "changes") renderChanges(now);
+  else if (view === "profile") drawSetup();
+  else if (["week", "changes", "regular", "friend"].includes(view) && (!cls() || (!current && view !== "regular"))) {
+    $("#view-" + view).innerHTML = `<h1 class="title">${({ week: "Неделя", changes: "Замены", regular: "Обычное расписание", friend: t("withFriend") })[view]}</h1>` + noTimetable();
+  }
+  else if (view === "week") renderWeek(now, lessons);
+  else if (view === "changes") renderChanges(now, lessons);
   else if (view === "regular") renderRegular(now);
-  else if (view === "friend") renderFriend(now);
-  hydrate();
-  translateDom(document.body);
-  const cur = document.querySelector(`.view[data-view="${vv}"]`);
-  if (!animateNext && cur) { clearTimeout(cur._animT); cur.classList.remove("anim"); }
-  if (animateNext) { animateNext = false; animateView(cur); }
+  else if (view === "friend") renderFriend(now, lessons);
+  const active = $("#view-" + vv);
+  hydrate(active);
+  active?.querySelectorAll("section[data-go] .block-h").forEach((el) => {
+    el.setAttribute("role", "button");
+    el.tabIndex = 0;
+  });
+  active?.querySelectorAll(".seg button, .sw, [data-scope], .chip").forEach((el) => {
+    el.setAttribute("aria-pressed", el.matches(".sel,.on,.white"));
+  });
+  translateDom(active);
+  translateDom($("#tabbar"));
 }
 
-// Анимации: блоки по очереди, числа «досчитываются»
-function animateView(el) {
-  if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  el.classList.remove("anim");
-  void el.offsetWidth;
-  [...el.children].forEach((c, i) => c.style.setProperty("--i", i));
-  for (const sel of [".item", ".dtile", ".chip", ".dcard", ".tile", ".act", ".sw", ".frow", ".bell"]) {
-    el.querySelectorAll(sel).forEach((c, j) => c.style.setProperty("--j", j));
-  }
-  el.querySelectorAll(".dcard").forEach((d) => d.querySelectorAll(".bars i").forEach((b, k) => b.style.setProperty("--k", k)));
-  el.querySelectorAll(".ring .pr, .ls-ring .pr").forEach((c) => c.style.setProperty("--c", c.getAttribute("stroke-dasharray")));
-  el.querySelectorAll("[data-count]").forEach((n) => {
-    const to = Number(n.dataset.count);
-    if (!isFinite(to)) return;
-    const t0 = performance.now(), dur = 900;
-    const step = (t) => {
-      const k = Math.min(1, (t - t0) / dur);
-      n.textContent = Math.round(to * (1 - Math.pow(1 - k, 3)));
-      if (k < 1) requestAnimationFrame(step);
-    };
-    n.textContent = "0";
-    requestAnimationFrame(step);
-  });
-  el.classList.add("anim");
-  clearTimeout(el._animT);
-  el._animT = setTimeout(() => el.classList.remove("anim"), 2200);
-}
 
 // ---------- тост ----------
 let toastT;
@@ -1227,7 +1375,6 @@ function toast(text, ms = 3500, kind = "info") {
   t.innerHTML = `<i class="tic">${ic(kind === "ok" ? "ui_check" : kind === "err" ? "ui_plus" : "ui_clock")}</i><span></span>`;
   t.querySelector("span").textContent = translateText(text);
   t.hidden = false;
-  t.style.animation = "none"; void t.offsetWidth; t.style.animation = "";
   clearTimeout(toastT);
   toastT = setTimeout(() => (t.hidden = true), ms);
 }
@@ -1236,9 +1383,8 @@ function toast(text, ms = 3500, kind = "info") {
 function saveSettings() {
   store.set("settings", settings);
   if (native && base) {
-    const wc = widgetCtx(new Date());
     native.saveSettings({ ...settings, className: (cls() || {}).name || "", resolvedTheme: theme, widgetPhoto: !!store.get("bg", null), widgetStats: widgetStats(),
-      widgetBells: wc.bells || [], widgetAvg: wc.real ? widgetAvgSeries() : [] });
+      widgetBells: widgetBells(), widgetAvg: widgetAvgSeries() });
   }
 }
 
@@ -1247,14 +1393,14 @@ function widgetStats() {
   if (!tahvel || !Array.isArray(tahvel.grades)) return null;
   try {
     const s = stipendState(tahvel, new Date());
-    return { avg: s.avg !== null ? fmt1(s.avg) : "—", miss: s.pct !== null ? fmt1(s.pct, 1) + " %" : "—", missSub: s.total ? `${s.skip} из ${s.exact ? "" : "≈"}${s.total}` : "" };
+    return { avg: s.avg !== null ? fmt1(s.avg) : "—", miss: s.pct !== null ? fmt1(s.pct, 1) + " %" : "—", missSub: s.total ? `${s.skip} / ${s.exact ? "" : "≈"}${s.total}` : "" };
   } catch { return null; }
 }
 /** Как менялся средний балл: после каждой оценки, последние 12 точек. */
 function widgetAvgSeries() {
   if (!tahvel || !Array.isArray(tahvel.grades)) return [];
   try {
-    const r = stipendState(tahvel, new Date()).r;
+    const r = stipRange(tahvel, new Date());
     const g = tahvel.grades.filter((x) => inRange(x, r)).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     const out = []; let sum = 0, n = 0;
     g.forEach((x) => { const v = numGrades([x])[0]; if (v) { sum += v; n++; out.push(Math.round((sum / n) * 100) / 100); } });
@@ -1283,6 +1429,10 @@ function widgetWeek(lessons, now) {
   }
   return out;
 }
+function widgetBells() {
+  return Object.values(base?.periods || {}).filter((p) => p.start && p.end).sort((a, b) => (a.start.padStart(5, "0") < b.start.padStart(5, "0") ? -1 : 1))
+      .slice(0, 10).map((p) => ({ name: p.name, s: p.start, e: p.end }));
+}
 function widgetCtx(now) {
   const lessons = lessonsNow();
   const st = computeState(lessons, now);
@@ -1293,20 +1443,23 @@ function widgetCtx(now) {
     st, now, nextDay: nd ? later.filter((l) => l.date === nd) : [], nextDayLabel: nd ? dayLabel(nd, now) : "",
     dayLabel: (l) => dayLabel(l.date, now), stats: widgetStats() || { avg: "—", miss: "—", missSub: "" }, real: true,
     avgSeries: widgetAvgSeries(), week: widgetWeek(lessons, now),
-    bells: Object.values(base?.periods || {}).filter((p) => p.start && p.end).sort((a, b) => (a.start.padStart(5, "0") < b.start.padStart(5, "0") ? -1 : 1))
-      .slice(0, 10).map((p) => ({ name: p.name, s: p.start, e: p.end })),
+    bells: widgetBells(),
   };
 }
 let wgSize = "large";
 let wgSlot = "tl";
 const WG_SLOT_NAME = { tl: "верх · слева", tr: "верх · справа", table: "низ", t2: "низ 2", t3: "низ 3" };
-const WG_BLOCKS = [
-  ...W_TOPS.filter(([v]) => v !== "none").map(([v, n]) => [v, n, "top"]),
-  ...W_TABLES.filter(([v]) => v !== "none").map(([v, n]) => [v, n, "table"]),
-];
-const WG_NEW = new Set(["day", "route", "avg", "week", "pribor", "agenda", "forest"]);
 // готовые наборы: стиль + блоки
 const WG_PRESETS = [
+  ["Плитки", { design: "tiles" }],
+  ["Календарь", { design: "calendar" }],
+  ["Точки", { design: "dots" }],
+  ["Графит", { style: "graphite", cards: "outline", tl: "lesson", tr: "ring", table: "next" }],
+  ["Прилив", { style: "ocean", background: "rings", progress: "thin", tl: "day", tr: "ring", table: "bells" }],
+  ["Фокус", { style: "neon", background: "halo", cards: "outline", tl: "countdown", tr: "none", table: "days" }],
+  ["Атлас", { style: "mint", tl: "route", tr: "none", table: "week" }],
+  ["Плакат", { style: "sunset", font: "serif", tl: "lesson", tr: "none", table: "none" }],
+  ["Баланс", { style: "light", tl: "day", tr: "none", table: "stats", t2: "avg" }],
   ["Классика", { ...WIDGET_DEFAULT }],
   ["Повестка", { style: "forest", tl: "none", tr: "none", table: "agenda", t2: "none", t3: "none", count: "bell" }],
   ["Приборы", { style: "pribor", tl: "ring", tr: "day", table: "week", count: "bell" }],
@@ -1316,7 +1469,7 @@ const WG_PRESETS = [
 let wgInst = null; // id виджета на экране Android, который сейчас настраиваем
 let wgList = [];
 const wgCfg = () => widgetCfg(settings, wgSize, wgInst);
-const SIZE_NAME = { large: "4×4", medium: "4×2", small: "2×2" };
+const SIZE_NAME = { small: "2×2", medium: "4×2", portrait: "4×3", large: "4×4", tall: "2×4", wide: "4×1" };
 /** Какие виджеты «Уроки» стоят на экране телефона (только Android). */
 function readPlaced() {
   try { wgList = window.AndroidBridge && window.AndroidBridge.getWidgets ? JSON.parse(window.AndroidBridge.getWidgets() || "[]") : []; } catch { wgList = []; }
@@ -1326,66 +1479,160 @@ window.__editWidget = (id) => {
   readPlaced();
   const w = wgList.find((x) => x.id === Number(id));
   if (w) { wgInst = w.id; wgSize = w.kind; }
-  go("widget"); fillWidget();
+  if (view === "widget") fillWidget(); else go("widget");
 };
-function fillWidget() {
-  const el = $("#wgBlock");
-  if (!el) return;
-  const cfg = wgCfg();
-  const c = widgetCtx(new Date());
-  const photo = cardBgUrl || null;
-  if (wgSize === "medium" && wgSlot !== "tl" && wgSlot !== "tr" && (cfg.tl !== "none" || cfg.tr !== "none")) wgSlot = "tl";
-  if (!["tl", "tr", "table", "t2", "t3"].includes(wgSlot)) wgSlot = "tl";
-  el.querySelector("#wgSize").querySelectorAll("button").forEach((b) => b.classList.toggle("on", wgInst == null && b.dataset.v === wgSize));
-  $("#wgInst").hidden = !wgList.length;
-  $("#wgInst").innerHTML = wgList.length ? `<span class="wg-inst-h">${t("На экране")}</span>` + wgList.map((x, i) => `<button class="chip${wgInst === x.id ? " on" : ""}" data-inst="${x.id}" data-kind="${x.kind}">${t("Виджет")} ${i + 1} · ${SIZE_NAME[x.kind]}${widgetHasOwn(x.id) ? " •" : ""}</button>`).join("") : "";
-  $("#wgPrev").innerHTML = widgetHTML(cfg, c, wgSize, photo, wgSize !== "small");
-  $("#wgPrev").querySelectorAll(".wg-slot").forEach((x) => x.classList.toggle("sel", x.dataset.slot === wgSlot));
-  // раскладка: у среднего нет низа, у маленького — один блок
-  const lays = wgSize === "small" ? [] : W_LAYOUTS.filter(([v]) => wgSize === "large" || !v.includes("+") || v === "0+1");
-  const lay = layoutOf(cfg);
-  $("#wgLayout").innerHTML = lays.map(([v, name]) => `<button class="wg-lay${lay === v ? " on" : ""}" data-lay="${v}" aria-pressed="${lay === v}"><span class="wg-lay-i l${v.replace("+", "p")}"><i></i><i></i><i></i><i></i></span>${t(name)}</button>`).join("");
-  $("#wgLayoutH").hidden = !lays.length;
-  const timed = [cfg.tl, cfg.tr].some((b) => b === "ring" || b === "countdown");
-  $("#wgCountH").hidden = !timed;
-  $("#wgCount").hidden = !timed;
-  $("#wgCount").innerHTML = W_COUNTS.map(([v, name]) => `<button class="${cfg.count === v ? "on" : ""}" data-cnt="${v}">${t(name)}</button>`).join("");
-  $("#wgPresets").innerHTML = WG_PRESETS.map(([name, p], i) => `<button class="wg-opt" data-preset="${i}"><span class="wg-thumb large">${widgetHTML({ ...cfg, ...p }, c, "large", photo)}</span><span class="wg-name">${t(name)}</span></button>`).join("");
-  $("#wgSizeNote").textContent = wgInst != null ? t("Настройки только для этого виджета на экране.") + (widgetHasOwn(wgInst) ? "" : " " + t("Пока он как все такого размера.")) : t(`Настройки для размера ${SIZE_NAME[wgSize]}. У каждого размера свои.`);
-  $("#wgReset").hidden = !(wgInst != null && widgetHasOwn(wgInst));
-  const box = el.querySelector('.wg-opts[data-wk="style"]');
-  // миниатюра — весь виджет в этом стиле
-  box.innerHTML = W_STYLES.map(([v, name]) => `<button class="wg-opt${cfg.style === v ? " on" : ""}" data-wv="${v}" aria-pressed="${cfg.style === v}">
-    <span class="wg-thumb large">${widgetHTML({ ...cfg, style: v }, c, "large", photo)}</span><span class="wg-name">${t(name)}${WG_NEW.has(v) ? ` <i class="wg-new">NEW</i>` : ""}</span></button>`).join("");
-  const where = (v) => ["tl", "tr", "table", "t2", "t3"].find((k) => cfg[k] === v && (!["t2", "t3"].includes(k) || cfg.table !== "none"));
-  const blocks = WG_BLOCKS.filter(([, , kind]) => wgSize === "large" || kind === "top" || wgSize === "medium");
-  $("#wgBlocks").innerHTML = blocks.map(([v, name, kind]) => {
-    const at = where(v);
-    const mini = kind === "top" ? { ...cfg, tl: v, tr: "none", table: "none" } : { ...cfg, tl: "none", tr: "none", table: v };
-    return `<div class="wg-brow${at ? " on" : ""}" data-b="${v}" data-kind="${kind}" role="button" tabindex="0">
-      <span class="wg-mini">${widgetHTML(mini, c, "medium", photo)}</span>
-      <span class="wg-bname">${t(name)}${WG_NEW.has(v) ? ` <i class="wg-new">NEW</i>` : ""}</span>
-      ${at ? `<span class="wg-badge">${WG_SLOT_NAME[at]}</span>` : ""}
-      <span class="wg-sw${at ? " on" : ""}" role="switch" aria-checked="${!!at}"></span></div>`;
-  }).join("");
-  fitWidgets(el);
+let wgPanel = "presets";
+let wgSample = false;
+const slotKeys = ["tl", "tr", "table", "t2", "t3"];
+function visibleConfig(cfg) {
+  if (["large", "portrait"].includes(wgSize)) return cfg;
+  if (wgSize === "wide") return { ...cfg, tl: "lesson", tr: "none", table: "none", t2: "none", t3: "none" };
+  if (wgSize === "tall") return { ...cfg, tl: cfg.tl === "none" ? "lesson" : cfg.tl, tr: "none", table: cfg.table === "none" ? "next" : cfg.table, t2: "none", t3: "none" };
+  const single = [cfg.tr, cfg.tl].find(x => ["ring", "countdown"].includes(x));
+  const compact = { ...cfg, t2: "none", t3: "none" };
+  if (wgSize === "small" && cfg.tl === "none" && cfg.tr === "none" && cfg.table === "agenda") return compact;
+  if (wgSize === "small") return { ...compact, tl: single || [cfg.tl, cfg.tr].find(x => x !== "none") || "lesson", tr: "none", table: "none" };
+  if (cfg.tl !== "none" || cfg.tr !== "none") compact.table = "none";
+  return compact;
 }
-const widgetHasOwn = (id) => !!(settings.widget && settings.widget.inst && settings.widget.inst[id]);
+
+function editorPanel(cfg, ctx) {
+  const layouts = W_LAYOUTS.filter(([v]) => ["large", "portrait"].includes(wgSize) || ["1", "2", "0+1"].includes(v));
+  const slots = slotKeys.filter(k => cfg[k] !== "none");
+  if (!slots.includes(wgSlot)) wgSlot = slots[0] || "tl";
+  const choice = (attr, key, label, active) =>
+    `<button type="button" class="wg-choice" data-${attr}="${key}" aria-pressed="${active}">${label}</button>`;
+  if (cfg.design !== "blocks" && wgPanel === "style") {
+    const color = cfg.accent || FACE_DEFAULTS[cfg.design];
+    const colors = FACE_COLORS.map(hex =>
+      choice("color", hex, `<span class="wg-paint" style="background:${hex}"></span><span class="wg-hex">${hex}</span>`, hex === color)).join("");
+    return `<div class="wg-gallery">${colors}</div>
+      <div class="wg-choices wg-accent"><label>Свой цвет <input type="color" id="wgAccent" value="${color}"></label>
+      <button class="wg-swap" id="wgAuto">Цвет стиля</button></div>
+      <label class="wg-range">Скругление <input id="wgRadius" type="range" min="0" max="40" value="${cfg.radius}"><output>${cfg.radius}</output></label>
+      <button class="wg-swap" id="wgFree">Настроить по блокам</button>`;
+  }
+  if (wgPanel === "layout" && wgSize !== "small") {
+    const layout = layoutOf(cfg);
+    return `<div class="wg-lays">${layouts.map(([v, name]) =>
+      `<button class="wg-lay${layout === v ? " on" : ""}" data-lay="${v}" aria-pressed="${layout === v}"><span class="wg-lay-i l${v.replace("+", "p")}"><i></i><i></i><i></i><i></i></span>${t(name)}</button>`).join("")}</div>` +
+      (cfg.tl !== "none" && cfg.tr !== "none" ? '<button class="wg-swap" id="wgSwap">⇄ Поменять верх местами</button>' : "");
+  }
+  if (wgPanel === "style") {
+    const controls = (title, key, values) => `<div class="wg-opt-h">${title}</div><div class="wg-choices">${Object.entries(values).map(([v, n]) => choice(key, v, n, cfg[key] === v)).join("")}</div>`;
+    return controls("Прогресс", "progress", { auto: "Авто", solid: "Кольцо", thin: "Тонкое", ticks: "Штрихи", bar: "Полоса" }) +
+      controls("Шрифт", "font", { auto: "Авто", sans: "Гротеск", serif: "Антиква", mono: "Моно", condensed: "Узкий" }) +
+      controls("Фон", "background", { auto: "Авто / фото", style: "Стиль", halo: "Сияние", rings: "Орбиты" }) +
+      `<label class="wg-range">Скругление <input id="wgRadius" type="range" min="0" max="40" value="${cfg.radius}"><output>${cfg.radius}</output></label>` +
+      controls("Карточки", "cards", { fill: "Заливка", outline: "Контур", plain: "Текст" }) +
+      `<div class="wg-choices wg-accent"><label>Акцент <input type="color" id="wgAccent" value="${cfg.accent || theme.accent}"></label>
+      <button class="wg-swap" id="wgAuto">Цвет стиля</button></div>` +
+      '<div class="wg-gallery">' + W_STYLES.map(([v, name]) =>
+      choice("wv", v, `<span class="wg wg-${v} wg-swatch"><b>Aa</b><i></i></span>${t(name)}`, cfg.style === v)).join("") + '</div>';
+  }
+  if (wgPanel === "presets") {
+    return '<div class="wg-gallery presets">' + WG_PRESETS.map(([name, p], i) => {
+      const preset = visibleConfig({ ...WIDGET_DEFAULT, ...p });
+      const active = preset.design === "blocks" ? Object.keys(preset).every(k => cfg[k] === preset[k]) : cfg.design === preset.design;
+      return choice("preset", i, `<span class="wg-thumb ${wgSize}">${widgetHTML(preset, ctx, wgSize)}</span>${t(name)}`, active);
+    }).join("") + '</div>';
+  }
+  const options = ["tl", "tr"].includes(wgSlot) ? W_TOPS : W_TABLES;
+  const tabs = slots.map(k => choice("slot", k, WG_SLOT_NAME[k], k === wgSlot)).join("");
+  const blocks = options.filter(([v]) => v !== "none" || (slots.length > 1 && wgSize !== "tall"))
+    .map(([v, name]) => choice("block", v, t(name), cfg[wgSlot] === v)).join("");
+  const timed = [cfg.tl, cfg.tr].some(v => ["ring", "countdown"].includes(v));
+  return (slots.length > 1 ? `<div class="wg-choices">${tabs}</div>` : "") +
+    `<div class="wg-choices wg-block-picker">${blocks}</div>` +
+    (timed ? `<div class="wg-opt-h">Кольцо и таймер считают</div><div class="wg-choices">${W_COUNTS.map(([v, name]) => choice("cnt", v, t(name), cfg.count === v)).join("")}</div>` : "");
+}
+
+let stretchFrame;
+function stretchPreview() {
+  const panel = $("#wgStretch");
+  if (panel.hidden) return;
+  const width = $("#wgWidth").valueAsNumber;
+  const height = $("#wgHeight").valueAsNumber;
+  $("#wgWidth").nextElementSibling.value = width;
+  $("#wgHeight").nextElementSibling.value = height;
+  const ctx = wgSample ? sampleCtx() : widgetCtx(new Date());
+  const stage = $("#wgPrev");
+  stage.innerHTML = faceHTML(wgCfg(), ctx, width, height);
+  stage.firstElementChild.style.zoom = Math.min(1, (stage.clientWidth - 20)/width, 360/height);
+}
+$("#wgStretch").addEventListener("input", () => {
+  cancelAnimationFrame(stretchFrame);
+  stretchFrame = requestAnimationFrame(stretchPreview);
+});
+$("#wgStretch").addEventListener("toggle", () => {
+  if ($("#wgStretch").open) stretchPreview();
+  else fillWidget();
+});
+
+function fillWidget() {
+  if (view !== "widget") return;
+  const cfg = visibleConfig(wgCfg());
+  const ctx = wgSample ? sampleCtx() : widgetCtx(new Date());
+  const automatic = cfg.design !== "blocks";
+  if (automatic && ["blocks", "layout"].includes(wgPanel)) wgPanel = "style";
+  const fixed = ["small", "wide", "tall"].includes(wgSize);
+  if (fixed && wgPanel === "layout") wgPanel = "blocks";
+  if (wgSize === "wide" && wgPanel === "blocks") wgPanel = "style";
+  $("#wgInst").hidden = !wgList.length;
+  $("#wgInst").innerHTML = wgList.map((x, i) => `<button class="chip${wgInst === x.id ? " on" : ""}" data-inst="${x.id}" data-kind="${x.kind}">${t("Виджет")} ${i+1} · ${SIZE_NAME[x.kind]}</button>`).join("");
+  $("#wgPanel").innerHTML = editorPanel(cfg, ctx);
+  $("#wgPrev").innerHTML = widgetHTML(cfg, ctx, wgSize, cardBgUrl, wgSize !== "small");
+  $("#wgStretch").hidden = !automatic;
+  if (automatic) {
+    if ($("#wgStretch").open) stretchPreview();
+    else {
+      const preview = $("#wgPrev img");
+      $("#wgWidth").value = parseFloat(preview.style.width);
+      $("#wgHeight").value = parseFloat(preview.style.height);
+    }
+  }
+  $("#wgPrev").querySelectorAll(".wg-slot").forEach(el => {
+    el.classList.toggle("sel", wgPanel === "blocks" && el.dataset.slot === wgSlot);
+    el.setAttribute("role", "button");
+    el.setAttribute("aria-label", WG_SLOT_NAME[el.dataset.slot]);
+    el.tabIndex = 0;
+  });
+  document.querySelectorAll("#wgSize button, #wgTabs button").forEach(b => {
+    const on = b.dataset.panel ? b.dataset.panel === wgPanel : wgInst == null && b.dataset.v === wgSize;
+    b.hidden = (automatic && ["blocks", "layout"].includes(b.dataset.panel)) || (b.dataset.panel === "layout" && fixed) || (b.dataset.panel === "blocks" && wgSize === "wide");
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", on);
+  });
+  $("#wgSample").hidden = !ctx.real && !wgSample;
+  $("#wgSample").setAttribute("aria-pressed", !ctx.real);
+  $("#wgSample").textContent = wgSample ? "Расписание" : "Пример";
+  $("#wgSizeNote").textContent = (wgInst == null ? "Для размера " : "Только этот виджет · ") + SIZE_NAME[wgSize]
+    + (ctx.real ? "" : " · Пример данных");
+  $("#wgReset").textContent = wgInst == null ? "Сбросить" : "Как у размера";
+  $("#wgAll").hidden = wgInst != null;
+  translateDom($("#view-widget"));
+  requestAnimationFrame(() => fitWidgets($("#wgPrev")));
+}
 function setWidget(next) {
   const w = { ...(settings.widget || {}) };
   if (wgInst != null) {
     w.inst = { ...(w.inst || {}), [wgInst]: next };
     settings.widget = w; saveSettings(); fillWidget();
-    if (native) toast("Виджет обновлён", 1800, "ok");
+    $("#wgSizeNote").textContent = translateText("Виджет обновлён") + " · " + SIZE_NAME[wgSize];
     return;
   }
   w.per = { ...(w.per || {}), [wgSize]: next };
   // большой — основной: его читают старые версии виджета
-  if (wgSize === "large") Object.assign(w, { style: next.style, tl: next.tl, tr: next.tr, table: next.table, count: next.count });
+  if (wgSize === "large") {
+    for (const size of Object.keys(SIZE_NAME)) {
+      if (!w.per[size]) w.per[size] = widgetCfg(settings, size);
+    }
+    Object.assign(w, next);
+  }
   settings.widget = w;
   saveSettings();
   fillWidget();
-  if (native) toast("Виджет обновлён", 1800, "ok");
+  $("#wgSizeNote").textContent = translateText("Виджет обновлён") + " · " + SIZE_NAME[wgSize];
 }
 function setLayout(v) {
   const cfg = { ...wgCfg() };
@@ -1403,60 +1650,126 @@ function setLayout(v) {
   wgSlot = top ? "tl" : "table";
   setWidget(cfg);
 }
-function placeBlock(v, kind, forceOff) {
-  const cfg = { ...wgCfg() };
-  const BOT = ["table", "t2", "t3"];
-  const at = ["tl", "tr", ...BOT].find((k) => cfg[k] === v);
-  if (forceOff || (at && at === wgSlot)) {
-    if (at === "table" && cfg.t2 !== "none") { cfg.table = cfg.t2; cfg.t2 = cfg.t3; cfg.t3 = "none"; } // сдвигаем низ влево
-    else if (at === "t2") { cfg.t2 = cfg.t3; cfg.t3 = "none"; }
-    else if (at) cfg[at] = "none";
-    return setWidget(cfg);
-  }
-  const isBot = (k) => BOT.includes(k);
-  const fits = (k) => (kind === "table" ? isBot(k) : !isBot(k));
-  let slot = fits(wgSlot) ? wgSlot : kind === "table" ? "table" : cfg.tl === "none" ? "tl" : cfg.tr === "none" ? "tr" : "tl";
-  if (kind === "table" && wgSize === "medium") { cfg.tl = "none"; cfg.tr = "none"; slot = "table"; }
-  if (at && at !== slot) cfg[at] = fits(at) && kind === "top" ? cfg[slot] : "none"; // переставляем местами
-  cfg[slot] = v;
-  wgSlot = slot;
+function changeBlock(value) {
+  const cfg = visibleConfig(wgCfg());
+  const other = slotKeys.find(k => cfg[k] === value);
+  if (value !== "none" && other) cfg[other] = cfg[wgSlot];
+  cfg[wgSlot] = value;
+  const bottom = ["table", "t2", "t3"];
+  const active = bottom.map(k => cfg[k]).filter(x => x !== "none");
+  bottom.forEach((key, i) => cfg[key] = active[i] || "none");
   setWidget(cfg);
 }
-$("#wgBlock").addEventListener("click", (e) => {
-  const sz = e.target.closest("#wgSize button");
-  if (sz) { wgSize = sz.dataset.v; wgInst = null; fillWidget(); return; }
-  const ins = e.target.closest("[data-inst]");
-  if (ins) { wgInst = Number(ins.dataset.inst); wgSize = ins.dataset.kind; fillWidget(); return; }
-  if (e.target.closest("#wgReset")) {
-    const w = { ...(settings.widget || {}) }; const inst = { ...(w.inst || {}) }; delete inst[wgInst]; w.inst = inst;
-    settings.widget = w; saveSettings(); fillWidget(); return;
-  }
-  const sl = e.target.closest(".wg-slot");
-  if (sl) { wgSlot = sl.dataset.slot; fillWidget(); return; }
-  if (e.target.closest("#wgSwap")) { const c0 = wgCfg(); return setWidget({ ...c0, tl: c0.tr, tr: c0.tl }); }
-  const ly = e.target.closest("[data-lay]");
-  if (ly) return setLayout(ly.dataset.lay);
-  const cn = e.target.closest("[data-cnt]");
-  if (cn) return setWidget({ ...wgCfg(), count: cn.dataset.cnt });
-  const pr = e.target.closest("[data-preset]");
-  if (pr) return setWidget({ ...WG_PRESETS[+pr.dataset.preset][1] });
-  const row = e.target.closest(".wg-brow");
-  if (row) {
-    const sw = e.target.closest(".wg-sw");
-    const on = row.classList.contains("on");
-    return placeBlock(row.dataset.b, row.dataset.kind, sw && on);
-  }
-  const b = e.target.closest(".wg-opt");
-  if (!b) return;
-  setWidget({ ...wgCfg(), style: b.dataset.wv });
-});
-$("#wgBlock").addEventListener("keydown", (e) => {
-  if ((e.key === "Enter" || e.key === " ") && e.target.closest(".wg-brow")) { e.preventDefault(); e.target.closest(".wg-brow").click(); }
-});
 
+$("#wgBlock").addEventListener("input", e => {
+  if (e.target.id !== "wgRadius") return;
+  $("#wgPrev .wg").style.borderRadius = e.target.value + "px";
+  e.target.nextElementSibling.value = e.target.value;
+});
+$("#wgBlock").addEventListener("change", e => {
+  if (e.target.id === "wgRadius") setWidget({ ...wgCfg(), radius: e.target.valueAsNumber });
+  if (e.target.id === "wgAccent") setWidget({ ...wgCfg(), accent: e.target.value });
+});
+$("#wgBlock").addEventListener("click", async e => {
+  const el = e.target.closest("button, .wg-slot");
+  if (!el) return;
+  const d = el.dataset;
+  const cfg = wgCfg();
+  if (d.v || d.inst) {
+    $("#wgStretch").open = false;
+    wgSize = d.v || d.kind;
+    wgInst = d.inst ? Number(d.inst) : null;
+  } else if (d.panel) wgPanel = d.panel;
+  else if (d.slot) { wgSlot = d.slot; wgPanel = "blocks"; }
+  else if (d.block) return changeBlock(d.block);
+  else if (d.lay) return setLayout(d.lay);
+  else if (d.cnt) return setWidget({ ...cfg, count: d.cnt });
+  else if (d.color) return setWidget({ ...cfg, accent: d.color });
+  else if (el.id === "wgFree") {
+    wgPanel = "layout";
+    return setWidget({ ...cfg, design: "blocks" });
+  }
+  else if (d.font) return setWidget({ ...cfg, font: d.font });
+  else if (d.background) return setWidget({ ...cfg, background: d.background });
+  else if (d.progress) return setWidget({ ...cfg, progress: d.progress });
+  else if (d.cards) return setWidget({ ...cfg, cards: d.cards });
+  else if (el.id === "wgAuto") return setWidget({ ...cfg, accent: "" });
+  else if (d.wv) return setWidget({ ...cfg, style: d.wv });
+  else if (d.preset) return setWidget({ ...WIDGET_DEFAULT, ...WG_PRESETS[Number(d.preset)][1] });
+  else if (el.id === "wgSwap") return setWidget({ ...cfg, tl: cfg.tr, tr: cfg.tl });
+  else if (el.id === "wgSample") wgSample = !wgSample;
+  else if (el.id === "wgReset") {
+    if (wgInst == null) return setWidget({ ...WIDGET_DEFAULT });
+    if (settings.widget?.inst) delete settings.widget.inst[wgInst];
+    saveSettings();
+  } else if (el.id === "wgAll") {
+    const per = Object.fromEntries(Object.keys(SIZE_NAME).map(size => [size, { ...cfg }]));
+    settings.widget = { ...settings.widget, ...cfg, per };
+    saveSettings();
+    toast("Применено ко всем размерам");
+  } else if (el.id === "wgTransfer") {
+    const box = $("#wgTransferBox");
+    box.hidden = !box.hidden;
+    el.setAttribute("aria-expanded", !box.hidden);
+    if (!box.hidden) $("#wgJSON").value = JSON.stringify(cfg);
+    return;
+  } else if (el.id === "wgCopy") {
+    const field = $("#wgJSON");
+    field.value = JSON.stringify(cfg);
+    try {
+      if (native?.copy) native.copy(field.value);
+      else await navigator.clipboard.writeText(field.value);
+      toast("Скопировано");
+    }
+    catch { field.select(); toast("Скопируйте выделенный текст"); }
+    return;
+  } else if (el.id === "wgPaste") {
+    try {
+      const raw = JSON.parse($("#wgJSON").value);
+      const parsed = widgetCfg({ widget: raw });
+      if (!raw || !Object.keys(parsed).some(k => k in raw) ||
+          Object.keys(raw).some(k => !Object.hasOwn(parsed, k) || parsed[k] !== raw[k])) throw Error();
+      return setWidget(parsed);
+    } catch { return toast("Проверьте настройки JSON"); }
+  }
+  fillWidget();
+});
+let swipeStart;
+$("#wgPrev").addEventListener("touchstart", e => {
+  swipeStart = e.touches.length === 1 ? e.touches[0] : null;
+}, { passive: true });
+$("#wgPrev").addEventListener("touchend", e => {
+  if (!swipeStart) return;
+  const dx = swipeStart.clientX - e.changedTouches[0].clientX;
+  const dy = swipeStart.clientY - e.changedTouches[0].clientY;
+  swipeStart = null;
+  if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+  const sizes = Object.keys(SIZE_NAME);
+  const next = sizes[sizes.indexOf(wgSize) + Math.sign(dx)];
+  if (next) document.querySelector(`#wgSize [data-v="${next}"]`).click();
+}, { passive: true });
+$("#wgPrev").addEventListener("keydown", e => {
+  if (e.target.matches(".wg-slot") && ["Enter", " "].includes(e.key)) {
+    e.preventDefault();
+    e.target.click();
+  }
+});
 // ---------- режим ожидания: телефон лёжа на зарядке ----------
 $("#wgStandby").onclick = () => openStandby();
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeStandby(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { window.__back(); return; }
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches('[role="button"]:not(.wg-slot)')) {
+    e.preventDefault();
+    e.target.click();
+  }
+  if (e.key !== "Tab") return;
+  const dlg = $('[role="dialog"]');
+  if (!dlg) return;
+  const fields = [...dlg.querySelectorAll("button, textarea, input, select, [tabindex='0']")].filter(b => !b.disabled && b.offsetHeight);
+  if (!fields.length) return;
+  if (e.shiftKey && [dlg, fields[0]].includes(e.target)) { e.preventDefault(); fields.at(-1).focus(); }
+  else if (!e.shiftKey && e.target === fields.at(-1)) { e.preventDefault(); fields[0].focus(); }
+});
 let sbTimer = null, sbLock = null;
 function standbyHTML() {
   const now = new Date();
@@ -1473,7 +1786,7 @@ function standbyHTML() {
 async function openStandby() {
   let el = $("#standby");
   if (!el) { el = document.createElement("div"); el.id = "standby"; el.className = "standby"; document.body.append(el); }
-  const draw = () => { el.innerHTML = `<div class="sb-in">${standbyHTML()}</div><small class="sb-hint">${t("Нажми, чтобы выйти")}</small>`; fitWidgets(el); };
+  const draw = () => { el.innerHTML = `<div class="sb-in">${standbyHTML()}</div><small class="sb-hint">${t("Нажми, чтобы выйти")}</small>`; translateDom(el); fitWidgets(el); };
   draw();
   el.hidden = false;
   el.onclick = closeStandby;
@@ -1497,7 +1810,7 @@ function closeStandby() {
 }
 
 function fillClasses() {
-  $("#classSel").innerHTML = `<option value="">— выбери класс —</option>` +
+  $("#classSel").innerHTML = `<option value="">Выбери свой класс</option>` +
     (base ? base.classes : []).map((c) => `<option value="${esc(c.id)}" ${c.id === settings.classId ? "selected" : ""}>${esc(c.name)}${c.note ? " — " + esc(c.note) : ""}</option>`).join("");
 }
 
@@ -1544,6 +1857,7 @@ function fillGroups() {
     ${shown.length ? `<div class="sg-list">${shown.map(row).join("")}</div>` : `<p class="note">${t("В этом классе нет деления на группы")}</p>`}
     ${rest.length && allGroups.length ? `<label class="field sg-add"><span>${t("Нет нужного предмета?")}</span><select id="sgAdd"><option value="">＋ ${t("Добавить предмет")}</option>
       ${rest.map((x) => `<option value="${esc(x.key)}">${esc(nameOf(x))}</option>`).join("")}</select></label>` : ""}`;
+  translateDom(box);
   const save = () => { schoolChanges = null; saveSettings(); };
   box.querySelectorAll("select[data-key]").forEach((s) => (s.onchange = () => {
     const x = all.find((y) => y.key === s.dataset.key); if (!x) return;
@@ -1582,7 +1896,7 @@ function fillThemes() {
 }
 
 function themeChanged() {
-  applyTheme(theme);
+  applyTheme(theme, settings.appearance);
   cardBgUrl = null;
   updateCardBg().then(render);
   saveSettings();
@@ -1604,61 +1918,136 @@ $("#customColors").oninput = (e) => {
   const t = { id: "custom", a: theme.a, b: theme.b, [i.name]: i.value };
   settings.theme = t;
   theme = resolveTheme(t);
-  applyTheme(theme);
+  applyTheme(theme, settings.appearance);
   clearTimeout(themeChanged.t);
   themeChanged.t = setTimeout(themeChanged, 350);
 };
 
+// Первичная настройка использует те же поля и те же ключи хранения, что и профиль.
+function beginSetup() {
+  setupStep = 1;
+  if (view === "profile") { openSettings(); render(); }
+  else go("profile");
+}
+function finishSetup() {
+  store.set("setupDone", true);
+  setupStep = 0;
+  go("home");
+}
+function goBackStep() {
+  if (setupStep === 1) {
+    if (PARENT.profile === "settings") return go("settings");
+    return finishSetup();
+  }
+  changeStep(setupStep - 1);
+}
+function changeStep(step) {
+  setupStep = step;
+  render();
+  window.scrollTo(0, 0);
+  $("#stepTitle").focus({ preventScroll: true });
+}
+function drawSetup() {
+  const section = $("#view-profile");
+  section.classList.toggle("setup", !!setupStep);
+  $("#setupHeader").hidden = $("#setupActions").hidden = !setupStep;
+  $("#schoolBlock").hidden = setupStep > 1;
+  $("#classBlock").hidden = setupStep === 1;
+  $("#classBlock .field").hidden = setupStep === 3;
+  $("#groupFields").hidden = setupStep === 2;
+  $("#profileStatus").innerHTML = switching ? t("loading") : syncStatus(true);
+  $("#classSel").disabled = switching || !base?.classes.length;
+  $("#schoolGo").disabled = switching;
+  if (!setupStep) return;
+  const [icon, title, hint, next] = [
+    ["ui_school", "Твоя школа", "Выбери школу или вставь ссылку на расписание EduPage.", "Выбрать класс"],
+    ["ui_list", "Твой класс", settings.school, "Выбрать группы"],
+    ["group", "Твои группы", "Оставь «Все группы», если пока не знаешь свою.", "Открыть расписание"],
+  ][setupStep - 1];
+  $("#stepLang").value = settings.lang;
+  $("#stepTrack").querySelectorAll("i").forEach((el, i) => el.classList.toggle("on", i < setupStep));
+  $("#stepIcon").innerHTML = ic(icon);
+  $("#stepCount").textContent = `Шаг ${setupStep} / 3`;
+  $("#stepTitle").textContent = title;
+  $("#stepHint").textContent = hint;
+  $("#stepNext").innerHTML = next + ic("ui_arrow");
+  $("#stepNext").disabled = switching || (setupStep === 2 && !cls());
+  $("#stepBack").disabled = $("#stepSkip").disabled = switching;
+  $("#stepBack").style.visibility = setupStep === 1 && PARENT.profile !== "settings" ? "hidden" : "";
+}
+$("#stepBack").onclick = goBackStep;
+$("#stepSkip").onclick = () => {
+  if (setupStep === 1) { $("#schoolLink").value = ""; changeStep(2); }
+  else if (setupStep === 2 && cls()) changeStep(3);
+  else finishSetup();
+};
+$("#stepNext").onclick = async () => {
+  if (setupStep === 1 && $("#schoolLink").value.trim() && !await openSchoolLink()) return;
+  if (!setupStep) return;
+  if (setupStep === 3) finishSetup();
+  else changeStep(setupStep + 1);
+};
+
 async function fillSchool() {
   $("#schoolLink").value = "";
-  $("#schoolNow").textContent = `Сейчас: ${settings.school}. Подойдёт любая ссылка на расписание EduPage.`;
+  $("#schoolNow").textContent = settings.school;
   if (!native && !webSchools) {
-    try { webSchools = await getJSON("data/schools.json"); } catch { webSchools = []; }
+    try { webSchools = await getJSON("data/schools.json"); } catch { /* Ссылка доступна и без списка */ }
   }
-  const list = native ? (store.get("recentSchools", [settings.school])) : (webSchools || []).map((s) => s.host);
-  $("#schoolList").innerHTML = list.map((h) => `<button class="chip ${h === settings.school ? "sel" : ""}" data-host="${esc(h)}">${esc(h.replace(".edupage.org", ""))}</button>`).join("");
+  const hosts = native ? store.get("recentSchools", []) : (webSchools || []).map((s) => s.host);
+  const list = [...new Set([settings.school, ...hosts])];
+  const names = { [DEFAULT_SCHOOL]: "Tallinna Mustamäe Reaalgümnaasium", "mustamae-techno.edupage.org": "Techno TLN" };
+  $("#schoolList").innerHTML = list.map((h) => `<button class="chip ${h === settings.school ? "sel" : ""}" aria-pressed="${h === settings.school}" data-host="${esc(h)}">${h === settings.school ? ic("ui_check") : ic("ui_school")}<span>${esc(names[h] || h.replace(".edupage.org", ""))}</span></button>`).join("");
 }
 
 $("#schoolList").onclick = (e) => {
   const b = e.target.closest("[data-host]");
-  if (b) switchSchool(b.dataset.host, null);
+  if (b && !switching) { $("#schoolLink").value = ""; switchSchool(b.dataset.host, null); }
 };
-$("#schoolGo").onclick = () => {
+async function openSchoolLink() {
   const p = parseEduLink($("#schoolLink").value);
-  if (!p) { toast("Это не ссылка на EduPage.\nПример: https://mustamae-techno.edupage.org/timetable/"); return; }
-  if (!native && webSchools && !webSchools.some((s) => s.host === p.host)) {
-    toast(`Сайт пока не скачивает ${p.host}.\nДобавь ссылку в файл schools.txt в репозитории (появится через 30 мин) или открой её в приложении.`, 9000);
-    return;
+  if (!p) { toast("Вставь ссылку EduPage", 3500, "err"); return false; }
+  if (!native && webSchools?.length && !webSchools.some((s) => s.host === p.host)) {
+    toast("Эта школа доступна только в приложении", 5000, "err");
+    return false;
   }
-  switchSchool(p.host, p.classId);
+  return switchSchool(p.host, p.classId);
+}
+$("#schoolGo").onclick = async () => {
+  if (await openSchoolLink() && setupStep === 1) changeStep(2);
 };
+$("#schoolLink").onkeydown = (e) => { if (e.key === "Enter") $("#schoolGo").click(); };
 
 async function switchSchool(host, classId) {
-  if (host === settings.school && !classId) return;
-  const prev = { school: settings.school, classId: settings.classId, base };
-  settings.school = host;
-  settings.classId = classId || null;
-  base = store.get("base." + host, null);
-  current = null; schoolChanges = null; selectedDate = null; regularDow = null;
+  if (switching) return false;
+  if (host === settings.school && !classId) { $("#schoolLink").value = ""; return true; }
+  switching = true;
+  drawSetup();
+  let nextBase = store.get("base." + host, null);
   try {
-    await loadBase(!base);
+    if (!nextBase?.classes?.length) nextBase = await readBase(host);
   } catch {
-    toast("Не удалось открыть расписание этой школы");
-    Object.assign(settings, { school: prev.school, classId: prev.classId });
-    base = prev.base;
-    return;
+    toast("Не удалось открыть расписание этой школы", 4500, "err");
+    return false;
+  } finally {
+    switching = false;
+    drawSetup();
   }
-  if (settings.classId && !base.classes.some((c) => c.id === settings.classId)) settings.classId = null;
+  // Меняем школу только после получения списка классов.
+  if (settings.school !== host) settings.friend = null;
+  settings.school = host;
+  settings.classId = nextBase.classes.some((c) => c.id === classId) ? classId : null;
+  base = nextBase;
   if (native) store.set("recentSchools", [...new Set([host, ...store.get("recentSchools", [DEFAULT_SCHOOL])])].slice(0, 6));
-  saveSettings();
+  changeClass();
   openSettings();
-  await refresh(true);
-  toast(`Школа: ${host}`);
+  return true;
 }
 
 function fillProfile() {
   const c = cls();
   const name = (settings.profile && settings.profile.name) || "";
+  $("#avatarRemove").hidden = !store.get("avatar", null);
   $("#profName").value = name;
   $("#profAvatar").innerHTML = avatarHtml(c);
   $("#rowAvatar").innerHTML = avatarHtml(c);
@@ -1691,6 +2080,11 @@ function openSettings() {
   fillThemes();
   fillSchool();
   $("#langSeg").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === settings.lang));
+  $("#appearance").querySelectorAll("button").forEach((b) => {
+    const on = b.dataset.v === (settings.appearance || "auto");
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", on);
+  });
   $("#optBreaks").checked = settings.showBreaks !== false;
   $("#optTeachers").checked = settings.showTeachers !== false;
   $("#optRemind").value = String(settings.remind ?? 5);
@@ -1702,31 +2096,47 @@ function openSettings() {
   $("#optHideNew").checked = (settings.hide || []).length > 0;
   $("#bgNote").textContent = store.get("bg", null) ? "Сейчас стоит твоё фото." : "Сейчас карточка в цветах темы.";
   $("#installNote").hidden = !!native;
-  fillWidget();
+  $("#bgRemove").hidden = !store.get("bg", null);
   $("#footLink").textContent = settings.school;
   $("#footLink").href = `https://${settings.school}/timetable/`;
-  translateDom(document.body);
+  translateDom($("#view-settings"));
+  translateDom($("#view-profile"));
 }
 
-$("#classSel").onchange = async (e) => {
-  settings.classId = e.target.value || null;
-  selectedDate = null; regularDow = null; schoolChanges = null;
+function changeClass() {
+  schoolRequest++;
+  friendRequest++;
+  selectedDate = regularDow = schoolChanges = friendCur = null;
+  friendError = friendLoading = loadFailed = false;
+  current = settings.classId ? store.get(`cur.${settings.school}.${settings.classId}`, null) : null;
   saveSettings();
   fillGroups();
-  await refresh(true);
-  if (settings.classId) toast("Класс сохранён");
+  refresh(false);
+}
+$("#classSel").onchange = (e) => {
+  settings.classId = e.target.value || null;
+  changeClass();
+  if (settings.classId && !setupStep) toast("Класс сохранён");
 };
-$("#langSeg").onclick = (e) => {
-  const v = e.target.dataset && e.target.dataset.v;
+function changeLanguage(v) {
   if (!v) return;
-  settings.lang = v; saveSettings(); setLang(v);
+  settings.lang = v; setLang(v); saveSettings();
   schoolChanges = null;
+  const link = $("#schoolLink").value;
   openSettings();
+  $("#schoolLink").value = link;
   render();
-  $("#langSeg").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
-  schoolChanges = null;
-  fillGroups();
+}
+$("#langSeg").onclick = (e) => changeLanguage(e.target.dataset.v);
+$("#stepLang").onchange = (e) => changeLanguage(e.target.value);
+$("#appearance").onclick = (e) => {
+  if (!e.target.dataset.v) return;
+  settings.appearance = e.target.dataset.v;
+  applyTheme(theme, settings.appearance);
+  saveSettings();
+  openSettings();
 };
+matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => applyTheme(theme, settings.appearance));
 $("#optGlow").onchange = (e) => { settings.glow = e.target.value; document.documentElement.dataset.glow = settings.glow; saveSettings(); };
 $("#optBreaks").onchange = (e) => { settings.showBreaks = e.target.checked; saveSettings(); };
 $("#optTeachers").onchange = (e) => { settings.showTeachers = e.target.checked; saveSettings(); };
@@ -1814,7 +2224,8 @@ $("#bgInput").onchange = async (e) => {
     URL.revokeObjectURL(url);
     // чётче на хороших экранах: до 2400 px; если не влезает в память браузера — меньше
     if (!store.set("bg", resizeTo(img, 2400).toDataURL("image/jpeg", 0.9)) && !store.set("bg", resizeTo(img, 1600).toDataURL("image/jpeg", 0.85))) store.set("bg", resizeTo(img, 1000).toDataURL("image/jpeg", 0.8));
-    $("#bgNote").textContent = "Сейчас стоит твоё фото.";
+    $("#bgRemove").hidden = false;
+    $("#bgNote").textContent = translateText("Сейчас стоит твоё фото.");
     await updateCardBg();
     await pushWidgetBackground();
     saveSettings(); fillWidget();
@@ -1826,7 +2237,8 @@ $("#bgInput").onchange = async (e) => {
 };
 $("#bgRemove").onclick = async () => {
   store.del("bg");
-  $("#bgNote").textContent = "Сейчас карточка в цветах темы.";
+  $("#bgRemove").hidden = true;
+  $("#bgNote").textContent = translateText("Сейчас карточка в цветах темы.");
   await updateCardBg();
   await pushWidgetBackground();
   saveSettings(); fillWidget();
@@ -1853,36 +2265,65 @@ $("#bgRemove").onclick = async () => {
     const el = ind; ind = null; y0 = null;
     if (!ready) { el.remove(); return; }
     el.classList.add("spin");
-    refresh(true).finally(() => { el.remove(); toast(t("Расписание обновлено"), 1600, "ok"); });
+    retry().finally(() => el.remove());
   });
 })();
 
 // ---------- обновление ----------
-let busy = false;
 async function refresh(force) {
-  if (busy) return;
-  busy = true;
-  const rb = $("#refreshBtn");
-  if (rb) rb.classList.add("spin");
+  const id = ++refreshId;
+  const { school, classId } = settings;
+  loading = true;
+  if (force || !current || isStale(current)) render();
+  let failed = false;
   try {
-    await loadBase(false);
-    if (settings.classId) await loadCurrent(force);
-    if (force && view === "changes" && changesScope === "school") { schoolChanges = null; loadSchoolChanges(true); }
+    if (!base || !base.classes.length || Date.now() - base.fetched >= 24 * 3600e3 || (force && (!classId || !cls()))) {
+      try {
+        const data = await readBase(school);
+        if (id !== refreshId) return false;
+        base = data;
+      } catch {
+        if (!base) throw new Error("No school");
+        failed = true;
+      }
+    }
+    if (classId && cls()) {
+      const data = await loadCurrentFor(classId, force);
+      if (id !== refreshId) return false;
+      current = data;
+      if (data.offline) failed = true;
+      else detectNewChanges(classId, data.items);
+    }
+    if (view === "changes" && changesScope === "school" && (force || !schoolChanges || Date.now() - schoolChanges.fetched >= CHECK_MIN * 60e3)) {
+      if (force) { schoolChanges = null; render(); }
+      await loadSchoolChanges(force);
+    }
   } catch {
-    toast(native ? "Не удалось связаться с EduPage" : "Не удалось загрузить расписание");
+    failed = true;
   } finally {
-    busy = false;
-    if (view !== "settings" && view !== "profile") render();
-    else { fillClasses(); fillGroups(); fillProfile(); }
+    if (id === refreshId) {
+      loading = false;
+      loadFailed = failed;
+      if (view === "profile") { fillClasses(); fillGroups(); fillProfile(); }
+      render();
+    }
   }
+  return !failed && navigator.onLine && !!current && !!cls();
 }
+
+async function retry() {
+  if (loading) return;
+  if (await refresh(true) && !isStale(current) && !(view === "changes" && changesScope === "school" && schoolChanges?.failed)) toast("Расписание обновлено", 1600, "ok");
+}
+window.addEventListener("offline", () => { if (dict) render(); });
+window.addEventListener("online", () => { if (dict && !loading) refresh(true); });
 
 async function start() {
   const [d, ic2] = await Promise.all([fetch("dict.json").then((r) => r.json()), fetch("icons.json").then((r) => r.json())]);
   icons = ic2;
   dict = makeDict(d, ic2);
   setLang(settings.lang);
-  applyTheme(theme);
+  applyTheme(theme, settings.appearance);
   document.documentElement.dataset.glow = settings.glow || "hover";
   await updateCardBg();
   hydrate();
@@ -1890,25 +2331,33 @@ async function start() {
   const q = new URLSearchParams(location.search);
   if (q.get("school")) {
     const p = parseEduLink(q.get("school"));
-    if (p && p.host !== settings.school) {
+    if (p && (p.host !== settings.school || q.has("class") || p.classId)) {
+      if (settings.school !== p.host) settings.friend = null;
       settings.school = p.host; settings.classId = q.get("class") || p.classId || null;
       base = store.get("base." + p.host, null); store.set("settings", settings);
     }
   }
   await loadTahvel();
-  render();
+  if (settings.classId) {
+    current = store.get(`cur.${settings.school}.${settings.classId}`, null);
+  } else if (location.hash !== "#/constructor" && !store.get("setupDone", false)) {
+    beginSetup();
+  }
+  if (current && !isStale(current)) render();
   await refresh(false);
   if (location.hash.startsWith("#f=") && settings.classId) {
     const h = location.hash; history.replaceState(null, "", location.pathname + location.search);
     applyFriendLink(h);
   }
-  if (!settings.classId) go("profile");
-  else if (native) { saveSettings(); if (!store.get("widgetBgPushed2", false)) { await pushWidgetBackground(); store.set("widgetBgPushed2", true); } }
+  if (location.hash === "#/constructor") go("widget");
+  else if (settings.classId && native) { saveSettings(); if (!store.get("widgetBgPushed2", false)) { await pushWidgetBackground(); store.set("widgetBgPushed2", true); } }
   // открыли из «Настроить виджет» на экране телефона
   if (window.AndroidBridge && window.AndroidBridge.takeEditWidget) { const id = window.AndroidBridge.takeEditWidget(); if (id >= 0) window.__editWidget(id); }
-  const busyView = () => view === "settings" || view === "profile";
-  setInterval(() => { if (!busyView()) refresh(false); }, 60e3);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && !busyView()) refresh(false); });
+  setInterval(() => { if (view === "widget" && !document.hidden) fillWidget(); }, 60000);
+  const busyView = () => view === "settings" || view === "profile" || !!$(".sheet-wrap,.note-dlg")
+    || document.activeElement?.matches("input,textarea,select");
+  setInterval(() => { if (!busyView() && !document.hidden && !loading) refresh(false); }, 60e3);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !busyView() && !loading) refresh(false); });
   if ("serviceWorker" in navigator && !native && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 start();

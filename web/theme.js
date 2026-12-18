@@ -1,4 +1,3 @@
-// Темы в стиле Purr: интерфейс серый и стеклянный, цвет даёт только акцент темы.
 // Тема = градиент a → (mid) → b, однотонный solid и цвет текста поверх градиента ink.
 // Для виджетов и картинок resolveTheme отдаёт готовые HEX-цвета (bg, card, brown, accent, text…).
 
@@ -68,20 +67,29 @@ export function resolveTheme(t) {
   return base;
 }
 
-export function applyTheme(t) {
-  const r = document.documentElement.style;
-  const set = (k, v) => r.setProperty(k, v);
-  set("--accent", t.solid);
-  set("--accent-rgb", hexToRgb(t.solid).join(","));
-  set("--grad", t.grad);
-  set("--tint", t.tint);
-  set("--on-accent", t.ink);
-  set("--glow", rgba(t.solid, 0.6));
-  set("--glow-soft", rgba(t.solid, 0.14));
-  set("--wall", t.id === "graphite" || t.id === "ash"
-    ? "radial-gradient(70% 60% at 20% 0%, rgba(255,255,255,.11), transparent 70%), linear-gradient(180deg, #28282c, #08080a)"
-    : `radial-gradient(70% 55% at 18% 0%, ${rgba(t.a, 0.2)}, transparent 70%), radial-gradient(55% 45% at 92% 100%, ${rgba(t.b, 0.16)}, transparent 70%), linear-gradient(180deg, #222225, #08080a)`);
-  document.documentElement.dataset.light = "0";
+// Цвет карточки и цвет мелких подписей имеют разный фон. Палитры
+// виджетов и экспорта от переключения темы приложения не зависят.
+export function applyTheme(t, mode = "auto") {
+  const systemLight = window.AndroidBridge?.isLightMode?.() ?? matchMedia("(prefers-color-scheme: light)").matches;
+  const light = mode === "light" || (mode === "auto" && systemLight);
+  window.AndroidBridge?.setLightBars?.(light);
+  const root = document.documentElement;
+  const set = (k, v) => root.style.setProperty(k, v);
+  const solid = t.solid;
+  const ink = lum(solid) > 0.179 ? "#000000" : "#ffffff";
+  let accent = solid;
+  // Контраст 4.5:1 с самой тёмной светлой или самой светлой тёмной поверхностью.
+  while (light ? lum(accent) > 0.132 : lum(accent) < 0.36) {
+    accent = mix(accent, light ? "#000000" : "#ffffff", 0.1);
+  }
+  set("--accent", accent);
+  set("--accent-rgb", hexToRgb(accent).join(","));
+  set("--grad", solid);
+  set("--tint", accent);
+  set("--on-accent", ink);
+  set("--glow", rgba(solid, 0.4));
+  set("--glow-soft", rgba(accent, 0.12));
+  root.dataset.light = light ? "1" : "0";
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = t.bg;
+  if (meta) meta.content = light ? "#f3f4f6" : "#101114";
 }

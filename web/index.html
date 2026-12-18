@@ -13,9 +13,9 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="ux.css">
 </head>
 <body>
-  <div class="wall" aria-hidden="true"></div>
   <main id="app">
     <section class="view" id="view-home" data-view="home"></section>
     <section class="view" id="view-week" data-view="week" hidden></section>
@@ -30,12 +30,23 @@
         <button class="rbtn" data-go="home" aria-label="Назад"><svg data-i="ui_back"></svg></button>
         <span></span>
       </div>
-      <h1 class="title">Профиль</h1>
+      <h1 class="title" id="profileTitle">Профиль</h1>
+      <div id="setupHeader" hidden>
+        <div class="topbar">
+          <button class="rbtn" id="stepBack" aria-label="Назад"><svg data-i="ui_back"></svg></button>
+          <select id="stepLang" aria-label="Язык" translate="no"><option value="ru">Русский</option><option value="et">Eesti</option><option value="en">English</option></select>
+        </div>
+        <div id="stepTrack" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div id="stepIcon"></div>
+        <small id="stepCount"></small>
+        <h1 id="stepTitle" class="title" tabindex="-1"></h1>
+        <p id="stepHint"></p>
+      </div>
 
       <div class="block prof-hero">
         <div class="prof-pic">
           <div class="avatar big" id="profAvatar"></div>
-          <label class="prof-cam" aria-label="Выбрать фото профиля"><svg data-i="ui_image"></svg><input type="file" id="avatarInput" accept="image/*" hidden></label>
+          <label class="prof-cam" tabindex="0" role="button" aria-label="Выбрать фото профиля"><svg data-i="ui_image"></svg><input type="file" id="avatarInput" accept="image/*" hidden></label>
         </div>
         <label class="field prof-name"><span>Как тебя зовут</span>
           <input id="profName" type="text" maxlength="30" autocomplete="given-name" placeholder="Имя"></label>
@@ -47,20 +58,25 @@
         <ul class="tlist" id="teachersList"></ul>
       </div>
 
-      <div class="block">
+      <div class="block" id="schoolBlock">
         <div class="block-h"><svg data-i="ui_school"></svg>Школа</div>
         <div class="chips" id="schoolList"></div>
         <div class="link-row">
           <input id="schoolLink" type="url" inputmode="url" placeholder="Вставь ссылку EduPage" aria-label="Ссылка на расписание EduPage">
-          <button class="sq accent" id="schoolGo" aria-label="Открыть"><svg data-i="ui_arrow"></svg></button>
+          <button class="sq accent" id="schoolGo" aria-label="Открыть ссылку"><svg data-i="ui_arrow"></svg></button>
         </div>
         <small class="note" id="schoolNow"></small>
       </div>
 
-      <div class="block">
+      <div class="block" id="classBlock">
         <div class="block-h"><svg data-i="ui_list"></svg>Класс и группы</div>
         <label class="field"><span>Класс / группа</span><select id="classSel"></select></label>
         <div id="groupFields"></div>
+      </div>
+      <div id="profileStatus" aria-live="polite"></div>
+      <div id="setupActions" hidden>
+        <button id="stepNext" class="act accent"></button>
+        <button id="stepSkip" class="pill">Пропустить</button>
       </div>
     </section>
 
@@ -69,19 +85,45 @@
         <button class="rbtn" data-go="settings" aria-label="Назад"><svg data-i="ui_back"></svg></button>
         <span></span>
       </div>
-      <h1 class="title">Виджет</h1>
-      <div class="block wgb" id="wgBlock">
+      <h1 class="title">Конструктор виджетов</h1>
+      <div class="wgb" id="wgBlock">
         <div class="wg-inst" id="wgInst" hidden></div>
-        <div class="seg" id="wgSize"><button data-v="large" class="on">4×4</button><button data-v="medium">4×2</button><button data-v="small">2×2</button></div>
-        <div class="wg-stage" id="wgPrev"></div>
-        <small class="note"><span id="wgSizeNote"></span> Тапни слот на превью, потом блок ниже — он встанет туда.</small>
-        <button type="button" class="wg-swap" id="wgReset" hidden>Сделать как все этого размера</button>
-        <div class="wg-opt-h" id="wgLayoutH">Раскладка</div><div class="wg-lays" id="wgLayout"></div>
-        <div class="wg-opt-h">Готовые наборы</div><div class="wg-opts" id="wgPresets"></div>
-        <div class="wg-opt-h">Стиль</div><div class="wg-opts" data-wk="style"></div>
-        <div class="wg-opt-h wg-bh"><span>Блоки</span><button type="button" class="wg-swap" id="wgSwap">⇄ Поменять верх местами</button></div>
-        <div class="wg-blocks" id="wgBlocks"></div>
-        <div class="wg-opt-h" id="wgCountH">Кольцо и таймер считают</div><div class="seg" id="wgCount"></div>
+        <div class="wg-workbench">
+          <div class="wg-stage" id="wgPrev"></div>
+          <div class="wg-preview-tools">
+            <div class="seg" id="wgSize" aria-label="Размер виджета">
+              <button data-v="small" type="button">2×2</button><button data-v="medium" type="button">4×2</button><button data-v="portrait" type="button">4×3</button>
+              <button data-v="large" type="button">4×4</button><button data-v="tall" type="button">2×4</button><button data-v="wide" type="button">4×1</button>
+            </div>
+            <small class="note" id="wgSizeNote" role="status"></small>
+            <button type="button" class="wg-swap" id="wgSample" aria-pressed="false">Пример</button>
+          </div>
+          <details id="wgStretch" hidden>
+            <summary>Растянуть превью</summary>
+            <label class="wg-range">Ширина<input id="wgWidth" type="range" min="110" max="600" step="5"><output></output></label>
+            <label class="wg-range">Высота<input id="wgHeight" type="range" min="50" max="600" step="5"><output></output></label>
+          </details>
+        </div>
+        <div class="wg-editor">
+          <div class="seg" id="wgTabs" aria-label="Настройки виджета">
+            <button type="button" data-panel="layout">Раскладка</button>
+            <button type="button" data-panel="blocks">Блоки</button>
+            <button type="button" data-panel="style">Стиль</button>
+            <button type="button" data-panel="presets">Пресеты</button>
+          </div>
+          <div id="wgPanel"></div>
+          <div class="wg-actions">
+            <button type="button" class="wg-swap" id="wgReset">Сбросить</button>
+            <button type="button" class="wg-swap" id="wgAll">Для всех размеров</button>
+            <button type="button" class="wg-swap" id="wgTransfer" aria-expanded="false">Копировать / вставить</button>
+          </div>
+          <div class="wg-transfer" id="wgTransferBox" hidden>
+            <label for="wgJSON">Настройки JSON</label>
+            <textarea id="wgJSON" rows="4" spellcheck="false"></textarea>
+            <button type="button" class="wg-swap" id="wgCopy">Копировать</button>
+            <button type="button" class="wg-swap" id="wgPaste">Применить JSON</button>
+          </div>
+        </div>
       </div>
       <button class="block menu-row sb-open" id="wgStandby" type="button"><b>Режим ожидания</b><small>Телефон лёжа на зарядке: большие часы и урок. Экран не гаснет.</small></button>
     </section>
@@ -99,33 +141,40 @@
         <svg data-i="ui_arrow"></svg>
       </button>
 
-      <div class="block">
-        <div class="block-h"><svg data-i="ui_palette"></svg>Тема</div>
-        <div class="swatches" id="themeSwatches"></div>
-        <div class="custom" id="customColors" hidden>
-          <label>Цвет 1 <input type="color" name="a"></label>
-          <label>Цвет 2 <input type="color" name="b"></label>
-        </div>
-      </div>
-
-      <div class="block">
-        <div class="block-h"><svg data-i="ui_image"></svg>Фото на карточке и виджете</div>
-        <div class="row">
-          <label class="pill white">Выбрать фото<input type="file" id="bgInput" accept="image/*" hidden></label>
-          <button class="pill brown" id="bgRemove">Убрать</button>
-        </div>
-        <small id="bgNote" class="note"></small>
-      </div>
-
+      <button class="block prof-row" data-setup><svg data-i="ui_school"></svg><b>Школа, класс и группы</b><svg data-i="ui_arrow"></svg></button>
       <button class="block prof-row wg-row" data-go="widget" aria-label="Открыть конструктор виджета">
         <span class="wg-row-ic"><svg data-i="ui_list"></svg></span><span class="prof-row-t"><b>Виджет</b><small>Стиль, блоки, звонки</small></span><svg data-i="ui_arrow"></svg>
       </button>
 
       <div class="block">
-        <div class="block-h"><svg data-i="ui_filter"></svg>Показ</div>
-        <div class="field"><span>Названия предметов</span>
+        <div class="field"><span>Язык</span>
           <div class="seg" id="langSeg"><button data-v="ru">Русский</button><button data-v="et">Eesti</button><button data-v="en">English</button></div>
         </div>
+        <div class="field"><span>Тема</span>
+          <div class="seg" id="appearance"><button data-v="auto">Система</button><button data-v="light">Светлая</button><button data-v="dark">Тёмная</button></div>
+        </div>
+      </div>
+
+      <details class="block">
+        <summary class="block-h"><svg data-i="ui_palette"></svg>Цвет акцента</summary>
+        <div class="swatches" id="themeSwatches"></div>
+        <div class="custom" id="customColors" hidden>
+          <label>Цвет 1 <input type="color" name="a"></label>
+          <label>Цвет 2 <input type="color" name="b"></label>
+        </div>
+      </details>
+
+      <details class="block">
+        <summary class="block-h"><svg data-i="ui_image"></svg>Фото на карточке и виджете</summary>
+        <div class="row">
+          <label class="pill white" tabindex="0" role="button">Выбрать фото<input type="file" id="bgInput" accept="image/*" hidden></label>
+          <button class="pill brown" id="bgRemove">Убрать</button>
+        </div>
+        <small id="bgNote" class="note"></small>
+      </details>
+
+      <div class="block">
+        <div class="block-h"><svg data-i="ui_filter"></svg>Показ</div>
         <label class="field"><span>Электронный дневник</span>
           <select id="optDiary"><option value="auto">Авто (по школе)</option><option value="ekool">eKool</option><option value="tahvel">Tahvel</option><option value="none">Не показывать</option></select></label>
         <label class="field"><span>Напоминание перед уроком (приложение)</span>
@@ -143,15 +192,15 @@
         <small class="note">iPhone: Safari → «Поделиться» → «На экран Домой». Android: Chrome → ⋮ → «Добавить на главный экран».</small>
       </div>
 
-      <p class="foot">Данные: <a id="footLink" href="https://mreal.edupage.org/timetable/" target="_blank" rel="noopener">mreal.edupage.org</a> · замены обновляются автоматически</p>
+      <p class="foot">Данные: <a id="footLink" href="https://mreal.edupage.org/timetable/" target="_blank" rel="noopener">mreal.edupage.org</a></p>
     </section>
   </main>
 
   <nav class="tabbar" id="tabbar" aria-label="Разделы">
-    <button data-go="home" aria-label="Главная"><svg data-i="ui_home"></svg></button>
-    <button data-go="week" aria-label="Неделя"><svg data-i="ui_calendar"></svg></button>
-    <button data-go="changes" aria-label="Замены"><svg data-i="ui_swap"></svg><i class="badge-dot" id="changesDot" hidden></i></button>
-    <button data-go="diary" aria-label="Оценки" id="diaryTab" hidden><svg data-i="ui_star"></svg></button>
+    <button data-go="home" aria-label="Главная"><svg data-i="ui_home"></svg><span>Главная</span></button>
+    <button data-go="week" aria-label="Неделя"><svg data-i="ui_calendar"></svg><span>Неделя</span></button>
+    <button data-go="changes" aria-label="Замены"><svg data-i="ui_swap"></svg><span>Замены</span><i class="badge-dot" id="changesDot" hidden></i></button>
+    <button data-go="diary" aria-label="Оценки" id="diaryTab" hidden><svg data-i="ui_star"></svg><span>Оценки</span></button>
   </nav>
 
   <div id="toast" class="toast" role="status" hidden></div>

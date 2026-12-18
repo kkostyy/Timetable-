@@ -13,6 +13,28 @@ import java.io.File
 @Config(sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RenderTest {
+    @Test fun localizedLabels() {
+        val today = java.time.LocalDate.now()
+        val en = WidgetLabels("en")
+        val et = WidgetLabels("et")
+        org.junit.Assert.assertEquals("Tomorrow", en.dayLabel(today.plusDays(1).toString()))
+        org.junit.Assert.assertEquals("Täna", et.dayLabel(today.toString()))
+        org.junit.Assert.assertEquals("lesson", en.lessons(1))
+        org.junit.Assert.assertEquals("tundi", et.lessons(2))
+        org.junit.Assert.assertEquals("уроков", WidgetLabels("ru").lessons(11))
+        org.junit.Assert.assertEquals("ru", WidgetArt.Cfg.from(org.json.JSONObject()).lang)
+    }
+
+    @Test fun settingsPrecedence() {
+        val settings = org.json.JSONObject("""{"widget":{"style":"clean","per":{"large":{"style":"graphite","radius":20},"tall":{"font":"mono"}},"inst":{"2":{"radius":12}}}}""")
+        val cfg = WidgetArt.Cfg.from(settings, "tall", 2)
+        org.junit.Assert.assertEquals("graphite", cfg.style)
+        org.junit.Assert.assertEquals("mono", cfg.font)
+        org.junit.Assert.assertEquals(12f, cfg.radius, 0f)
+        org.junit.Assert.assertEquals(20f, WidgetArt.Cfg.from(settings, "tall").radius, 0f)
+        org.junit.Assert.assertEquals("clean", WidgetArt.Cfg.from(settings, "medium").style)
+    }
+
     @Test fun render() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         val repo = Repo(ctx)
@@ -43,10 +65,36 @@ class RenderTest {
             Triple("l13", """{"style":"light","tl":"lesson","tr":"none","table":"next","t2":"stats","t3":"avg"}""", 340f to 360f),
             Triple("small", """{"style":"pribor","tl":"ring","tr":"none","table":"none"}""", 160f to 160f),
         )
-        for ((name, w, sz) in cases) {
-            repo.settingsJson = """{"classId":"x","widget":$w,"widgetStats":{"avg":"3,76","miss":"2,4 %","missSub":"10 из 412"},"widgetAvg":[3.4,3.5,3.45,3.6,3.55,3.62,3.7,3.68,3.74,3.76]}"""
-            val bmp = WidgetArt.render(ctx, repo, info, sz.first, sz.second, now)
+        val sizes = listOf(160f to 160f, 340f to 160f, 340f to 270f, 340f to 360f, 160f to 360f, 340f to 80f, 110f to 50f, 290f to 190f, 480f to 220f, 210f to 410f)
+        val matrix = widgetPresets.flatMap { (name, config) ->
+            sizes.map { size -> Triple("${name}_${size.first.toInt()}x${size.second.toInt()}", config, size) }
+        }
+        val localized = listOf("et", "en").flatMap { language ->
+            widgetPresets.map { (name, config) -> Triple("${language}_$name", config, 340f to 360f) }
+        }
+        for ((name, w, sz) in cases + matrix + localized) {
+            val language = name.substringBefore("_").takeIf { it == "et" || it == "en" } ?: "ru"
+            repo.settingsJson = """{"lang":"$language","classId":"x","widget":$w,"widgetStats":{"avg":"3,76","miss":"2,4 %","missSub":"10 из 412"},"widgetAvg":[3.4,3.5,3.45,3.6,3.55,3.62,3.7,3.68,3.74,3.76]}"""
+            val labels = WidgetLabels(language)
+            val translated = if (language == "ru") info else WidgetArt.Info(
+                st, null, info.nextDay, labels.dayLabel(tom), labels::dayLabel, emptyList(), day + listOf(t1, t2)
+            )
+            val bmp = WidgetArt.render(ctx, repo, translated, sz.first, sz.second, now)
+            org.junit.Assert.assertTrue(name, bmp.width > 0 && bmp.height > 0)
+            org.junit.Assert.assertTrue(name, android.graphics.Color.alpha(bmp.getPixel(bmp.width / 2, bmp.height / 2)) > 0)
             File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
 }
+
+internal val widgetPresets = listOf(
+    "tiles" to """{"design":"tiles"}""",
+    "calendar" to """{"design":"calendar"}""",
+    "dots" to """{"design":"dots"}""",
+    "graphite" to """{"style":"graphite","cards":"outline"}""",
+    "tide" to """{"style":"ocean","background":"rings","tl":"day","progress":"thin","table":"bells"}""",
+    "focus" to """{"style":"neon","background":"halo","tl":"countdown","tr":"none","table":"days","cards":"outline"}""",
+    "atlas" to """{"style":"mint","tl":"route","tr":"none","table":"week"}""",
+    "poster" to """{"style":"sunset","font":"serif","tr":"none","table":"none"}""",
+    "balance" to """{"style":"light","tl":"day","tr":"none","table":"stats","t2":"avg"}""",
+)

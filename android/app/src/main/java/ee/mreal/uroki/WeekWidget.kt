@@ -60,7 +60,7 @@ class WeekWidget : AppWidgetProvider() {
                 v.setTextColor(BODY[0], t.muted)
                 mgr.updateAppWidget(id, v); return
             }
-            val lessons = repo.lessons(base, cid, cur.items).filter { !it.isBreak }
+            val lessons = repo.lessons(base, cid, cur.items).filter { !it.isBreak }.groupBy { it.date }
             val now = System.currentTimeMillis()
             for (i in 0 until 5) {
                 val date = monday.plusDays(i.toLong())
@@ -71,7 +71,7 @@ class WeekWidget : AppWidgetProvider() {
                 v.setInt(COLS[i], "setBackgroundResource", if (isToday) R.drawable.week_today else R.drawable.week_col)
                 if (isToday && android.os.Build.VERSION.SDK_INT >= 31)
                     v.setColorStateList(COLS[i], "setBackgroundTintList", android.content.res.ColorStateList.valueOf(t.accent))
-                val day = lessons.filter { it.date == ds }
+                val day = lessons[ds].orEmpty()
                 val sb = SpannableStringBuilder()
                 val ink = if (isToday) t.onAccent else t.text
                 val dim = if (isToday) t.onAccent else t.muted
@@ -82,7 +82,7 @@ class WeekWidget : AppWidgetProvider() {
                     sb.setSpan(ForegroundColorSpan(dim), s0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     sb.append(" ")
                     val n0 = sb.length
-                    sb.append(l.subject.take(14))
+                    sb.append(if (l.subject.length > 14) l.subject.take(13) + "…" else l.subject)
                     if (l.room.isNotBlank()) sb.append(" ").append(l.room.substringAfterLast('-').take(5))
                     val color = if (l.changed && !isToday) t.accent else ink
                     sb.setSpan(ForegroundColorSpan(color), n0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

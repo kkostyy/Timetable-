@@ -19,6 +19,154 @@ export function addStrings(table) {
 // ---------- Перевод готовой страницы: русские фразы интерфейса → et / en ----------
 // [ru, et, en]. Названия предметов сюда не входят (у них свой словарь).
 const PHRASES = [
+  ["Пропуск", "Puudumine", "Absence"],
+  ["Задание", "Ülesanne", "Assignment"],
+  ["Войти", "Logi sisse", "Sign in"],
+  ["Войди в Tahvel, чтобы загрузить оценки и задания.", "Hinnete ja ülesannete laadimiseks logi Tahvlisse sisse.", "Sign in to Tahvel to load grades and assignments."],
+  ["Записей пока нет. Открой в Tahvel «Päevik» и «Õppetulemused», затем обнови дневник.", "Kirjeid veel pole. Ava Tahvelis „Päevik“ ja „Õppetulemused“, seejärel uuenda päevikut.", "No entries yet. Open “Päevik” and “Õppetulemused” in Tahvel, then refresh your diary."],
+  ["Чтобы посмотреть оценки и задания, открой Tahvel.", "Hinnete ja ülesannete vaatamiseks ava Tahvel.", "Open Tahvel to see grades and assignments."],
+  ["Друг из другой школы", "Sõber on teisest koolist", "Your friend is at a different school"],
+  ["Сравнение работает внутри одной школы", "Võrrelda saab ainult sama kooli tunniplaane", "You can only compare classes at the same school"],
+  ["Разделы", "Jaotised", "Sections"],
+  ["Задание или заметка", "Ülesanne või märkus", "Assignment or note"],
+  ["цель", "siht", "goal"],
+  ["Твоя школа", "Sinu kool", "Your school"],
+  ["Твой класс", "Sinu klass", "Your class"],
+  ["Твои группы", "Sinu rühmad", "Your groups"],
+  ["Выбери школу или вставь ссылку на расписание EduPage.", "Vali kool või kleebi EduPage’i tunniplaani link.", "Choose your school or paste an EduPage timetable link."],
+  ["Оставь «Все группы», если пока не знаешь свою.", "Kui sa veel ei tea oma rühma, jäta valik „Kõik rühmad“.", "Leave “All groups” selected if you’re unsure."],
+  ["Открыть расписание", "Ava tunniplaan", "Open timetable"],
+  ["Пропустить", "Jäta vahele", "Skip"],
+  ["Выбрать группы", "Vali rühmad", "Choose groups"],
+  ["Шаг", "Samm", "Step"],
+  ["Язык", "Keel", "Language"],
+  ["Цвет акцента", "Rõhuvärv", "Accent colour"],
+  ["Система", "Süsteem", "System"],
+  ["Светлая", "Hele", "Light"],
+  ["Тёмная", "Tume", "Dark"],
+  ["Школа, класс и группы", "Kool, klass ja rühmad", "School, class and groups"],
+  ["Данные могут устареть", "Andmed võivad olla aegunud", "Data may be out of date"],
+  ["Нет интернета", "Internetiühendus puudub", "No internet"],
+  ["Не удалось обновить", "Uuendamine ebaõnnestus", "Couldn’t refresh"],
+  ["Не удалось сохранить", "Salvestamine ebaõnnestus", "Couldn’t save"],
+  ["Эта школа доступна только в приложении", "See kool on saadaval ainult rakenduses", "This school is only available in the app"],
+  ["Не все классы загружены", "Kõigi klasside andmeid ei saadud", "Some classes couldn’t be loaded"],
+  ["Сохранено", "Salvestatud", "Saved"],
+  ["Нет данных", "Andmed puuduvad", "No data"],
+  ["Класс не найден", "Klassi ei leitud", "Class not found"],
+  ["Повторить", "Proovi uuesti", "Retry"],
+  ["Каникулы", "Koolivaheaeg", "School holiday"],
+  ["Заметка удалена", "Märkus kustutatud", "Note deleted"],
+  ["Подтвердить", "Kinnita", "Confirm"],
+  ["Добавить к уроку", "Lisa tunnile", "Add to a lesson"],
+  ["Расчёт", "Arvutus", "Calculation"],
+  ["Примерно", "Hinnang", "Estimate"],
+  ["Что взять", "Koolikott", "Pack bag"],
+  ["Поиск по расписанию", "Otsi tunniplaanist", "Search timetable"],
+  ["Предмет, учитель, кабинет", "Aine, õpetaja, ruum", "Subject, teacher, room"],
+  ["Ничего не найдено", "Vasteid ei leitud", "No matches"],
+  ["Следующий учебный день пока неизвестен.", "Järgmine koolipäev pole veel teada.", "No upcoming school day in the timetable."],
+  ["Открыть ссылку", "Ava link", "Open link"],
+  ["Конструктор виджетов", "Vidinate kujundaja", "Widget editor"],
+  ["Открыть конструктор виджета", "Ava vidina kujundaja", "Open widget editor"],
+  ["Размер виджета", "Vidina suurus", "Widget size"],
+  ["Настройки виджета", "Vidina seaded", "Widget settings"],
+  ["Для размера", "Suurus", "Size"],
+  ["Только этот виджет", "Ainult see vidin", "This widget only"],
+  ["Пример данных", "Näidisandmed", "Sample data"],
+  ["Пример", "Näidis", "Sample"],
+  ["Пресеты", "Mallid", "Presets"],
+  ["Растянуть превью", "Muuda eelvaate suurust", "Resize preview"],
+  ["Ширина", "Laius", "Width"],
+  ["Высота", "Kõrgus", "Height"],
+  ["Настроить по блокам", "Kohanda plokke", "Customise blocks"],
+  ["Календарь", "Kalender", "Calendar"],
+  ["Точки", "Täpid", "Dots"],
+  ["Атлас", "Atlas", "Atlas"],
+  ["Прилив", "Tõus", "Tide"],
+  ["Фокус", "Fookus", "Focus"],
+  ["Плакат", "Plakat", "Poster"],
+  ["Баланс", "Tasakaal", "Balance"],
+  ["Свой цвет", "Oma värv", "Custom colour"],
+  ["Цвет стиля", "Stiili värv", "Default colour"],
+  ["Скругление", "Nurga raadius", "Corner radius"],
+  ["Сбросить", "Lähtesta", "Reset"],
+  ["Как у размера", "Suuruse vaikevalik", "Use size defaults"],
+  ["Для всех размеров", "Kõigile suurustele", "Apply to all sizes"],
+  ["Копировать / вставить", "Kopeeri või kleebi", "Copy / paste"],
+  ["Настройки JSON", "JSON-seaded", "JSON settings"],
+  ["Применить JSON", "Rakenda JSON", "Apply JSON"],
+  ["Применено ко всем размерам", "Rakendatud kõigile suurustele", "Applied to all sizes"],
+  ["Скопировано", "Kopeeritud", "Copied"],
+  ["Скопируйте выделенный текст", "Kopeeri valitud tekst", "Copy the selected text"],
+  ["Проверьте настройки JSON", "Kontrolli JSON-seadeid", "Check JSON settings"],
+  ["Прогресс", "Edenemine", "Progress"],
+  ["Авто", "Automaatne", "Auto"],
+  ["Кольцо", "Rõngas", "Ring"],
+  ["Тонкое", "Õhuke", "Thin"],
+  ["Штрихи", "Kriipsud", "Ticks"],
+  ["Полоса", "Riba", "Bar"],
+  ["Шрифт", "Kirjatüüp", "Font"],
+  ["Гротеск", "Seriifideta", "Sans serif"],
+  ["Антиква", "Seriifidega", "Serif"],
+  ["Моно", "Püsilaius", "Mono"],
+  ["Узкий", "Kitsas", "Condensed"],
+  ["Авто / фото", "Auto / foto", "Auto / photo"],
+  ["Сияние", "Kuma", "Glow"],
+  ["Орбиты", "Orbiidid", "Orbits"],
+  ["Заливка", "Täide", "Fill"],
+  ["Контур", "Kontuur", "Outline"],
+  ["верх · слева", "ülal vasakul", "top left"],
+  ["верх · справа", "ülal paremal", "top right"],
+  ["низ", "all", "bottom"],
+  ["слот", "koht", "slot"],
+  ["ДЕНЬ", "PÄEV", "DAY"],
+  ["СЕЙЧАС", "PRAEGU", "NOW"],
+  ["ПЕРВЫЙ УРОК · ИДТИ", "ESIMENE TUND", "FIRST LESSON"],
+  ["ПОТОМ ИДТИ", "JÄRGMINE", "NEXT ROOM"],
+  ["ИДТИ", "RUUM", "ROOM"],
+  ["ДАЛЬШЕ", "EDASI", "NEXT"],
+  ["ПОТОМ", "SIIS", "THEN"],
+  ["СРЕДНИЙ БАЛЛ", "KESKMINE HINNE", "AVERAGE"],
+  ["ПРОПУСКИ", "PUUDUMISED", "ABSENCES"],
+  ["ДО КОНЦА ДНЯ", "PÄEVA LÕPUNI", "UNTIL END OF DAY"],
+  ["ЗАВТРА", "HOMME", "TOMORROW"],
+  ["СЕГОДНЯ", "TÄNA", "TODAY"],
+  ["мин до звонка", "min kellani", "min to bell"],
+  ["мин до урока", "min tunnini", "min to start"],
+  ["мин до конца", "min lõpuni", "min left"],
+  ["ч до конца", "h lõpuni", "h left"],
+  ["до уроков", "tundideni", "until lessons"],
+  ["до урока", "tunnini", "until lesson"],
+  ["до конца дня", "päeva lõpuni", "until end of day"],
+  ["До урока", "Tunnini", "Until lesson"],
+  ["перемена", "vahetund", "break"],
+  ["дальше", "edasi", "next"],
+  ["Уроков больше нет", "Rohkem tunde pole", "No more lessons"],
+  ["Оценок пока мало", "Liiga vähe hindeid", "Too few grades"],
+  ["график появится позже", "graafik ilmub hiljem", "chart available later"],
+  ["Неделя ещё не загружена", "Nädal pole veel laaditud", "Week not loaded yet"],
+  ["Конец дня", "Päeva lõpp", "End of day"],
+  ["Сегодня больше уроков нет", "Täna rohkem tunde pole", "No more lessons today"],
+  ["последний", "viimane", "last"],
+  ["Спортзал", "Võimla", "Gym"],
+  ["из", "/", "of"],
+  ["до", "kuni", "until"],
+  ["ч", "h", "h"],
+  ["ПН", "E", "MON"],
+  ["ВТ", "T", "TUE"],
+  ["СР", "K", "WED"],
+  ["ЧТ", "N", "THU"],
+  ["ПТ", "R", "FRI"],
+  ["СБ", "L", "SAT"],
+  ["ВС", "P", "SUN"],
+  ["ПОНЕДЕЛЬНИК", "ESMASPÄEV", "MONDAY"],
+  ["ВТОРНИК", "TEISIPÄEV", "TUESDAY"],
+  ["СРЕДА", "KOLMAPÄEV", "WEDNESDAY"],
+  ["ЧЕТВЕРГ", "NELJAPÄEV", "THURSDAY"],
+  ["ПЯТНИЦА", "REEDE", "FRIDAY"],
+  ["СУББОТА", "LAUPÄEV", "SATURDAY"],
+  ["ВОСКРЕСЕНЬЕ", "PÜHAPÄEV", "SUNDAY"],
   ["Нет связи. Показано сохранённое расписание", "Ühendus puudub. Näitan salvestatud tunniplaani", "No connection. Showing saved timetable"],
   ["На ближайшие две недели в расписании пусто", "Järgmisel kahel nädalal tunde pole", "Nothing in the next two weeks"],
   ["Скрывать доп. эстонский для новоприбывших", "Peida uussisserändajate lisa-eesti keel", "Hide extra Estonian for newcomers"],
@@ -287,21 +435,20 @@ const PHRASES = [
   ["Число уроков посчитано примерно по обычному расписанию без каникул; отменённые уроки и e-õppe päev не учтены.", "Tundide arv on hinnanguline tavalise tunniplaani järgi ilma vaheaegadeta; ärajäänud tunde ja e-õppe päevi pole arvestatud.", "Lesson count is estimated from the regular timetable without holidays; cancelled lessons and e-learning days aren't counted."],
 ];
 const ESC = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const RULES = { et: [], en: [] };
-for (const l of ["et", "en"]) {
-  const i = l === "et" ? 1 : 2;
-  RULES[l] = [...PHRASES].sort((a, b) => b[0].length - a[0].length)
-    .map((p) => [new RegExp(`(?<![А-Яа-яЁё])${ESC(p[0])}(?![А-Яа-яЁё])`, "g"), p[i]]);
-}
+// Один проход на строку. Сначала длинные фразы, затем отдельные слова.
+// Для большинства подписей достаточно точного совпадения.
+const labels = new Map();
+for (const [ru, et, en] of PHRASES) if (!labels.has(ru)) labels.set(ru, { et, en });
+const pattern = [...labels.keys()].sort((a, b) => b.length - a.length).map(ESC).join("|");
+const phrases = new RegExp(`(?<![А-Яа-яЁё])(?:${pattern})(?![А-Яа-яЁё])`, "g");
 export function translateText(s) {
   if (lang === "ru" || !s || !/[А-Яа-яЁё]/.test(s)) return s;
-  for (const [re, to] of RULES[lang]) s = s.replace(re, to);
-  return s;
+  return labels.get(s)?.[lang] ?? s.replace(phrases, match => labels.get(match)[lang]);
 }
 export function translateDom(root) {
   if (!root) return;
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.parentElement && n.parentElement.closest("#langSeg, script, style") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    acceptNode: (n) => (n.parentElement && n.parentElement.closest("#langSeg, [translate='no'], textarea, script, style") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
   const nodes = [];
   while (w.nextNode()) nodes.push(w.currentNode);
@@ -312,8 +459,11 @@ export function translateDom(root) {
     n.__tr = v;
     if (v !== n.nodeValue) n.nodeValue = v;
   }
-  root.querySelectorAll("[aria-label],[placeholder]").forEach((e) => {
-    for (const a of ["aria-label", "placeholder"]) {
+  const attrs = "[aria-label],[placeholder],[alt],[data-lab]";
+  const targets = [...root.querySelectorAll(attrs)];
+  if (root.matches?.(attrs)) targets.push(root);
+  targets.forEach((e) => {
+    for (const a of ["aria-label", "placeholder", "alt", "data-lab"]) {
       if (!e.hasAttribute(a)) continue;
       const key = "ru" + a.replace(/-/g, "");
       if (!e.dataset[key] || e.getAttribute(a) !== e.dataset[key + "tr"]) e.dataset[key] = e.getAttribute(a);

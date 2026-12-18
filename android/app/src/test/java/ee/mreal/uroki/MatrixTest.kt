@@ -42,9 +42,9 @@ class MatrixTest {
             "agenda" to """{"style":"forest","tl":"none","tr":"none","table":"agenda"}""",
             "l22" to """{"style":"board","tl":"lesson","tr":"countdown","table":"bells","t2":"stats"}""",
             "l13" to """{"style":"light","tl":"day","tr":"none","table":"next","t2":"days","t3":"avg"}""",
-        )
+        ) + widgetPresets
         val sizes = listOf(160f to 160f, 280f to 150f, 340f to 170f, 280f to 300f, 340f to 380f, 170f to 380f, 340f to 90f)
-        val out = File("/tmp/matrix").apply { deleteRecursively(); mkdirs() }
+        val out = File("/tmp/matrix").apply { mkdirs() }
         for ((sn, now) in scen) {
             val idx = day.indexOfFirst { it.end > now }
             val l = day[idx]
@@ -54,6 +54,7 @@ class MatrixTest {
             for ((cn, w) in configs) for ((wd, ht) in sizes) {
                 repo.settingsJson = """{"classId":"x","widget":$w,"widgetStats":{"avg":"3,76","miss":"2,4 %","missSub":"10 из 412"},"widgetAvg":[3.4,3.5,3.45,3.6,3.55,3.62,3.7,3.68,3.74,3.76]}"""
                 val bmp = WidgetArt.render(ctx, repo, info, wd, ht, now)
+                org.junit.Assert.assertTrue("$sn $cn $wd × $ht", android.graphics.Color.alpha(bmp.getPixel(bmp.width / 2, bmp.height / 2)) > 0)
                 File(out, "${sn}_${cn}_${wd.toInt()}x${ht.toInt()}.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
         }

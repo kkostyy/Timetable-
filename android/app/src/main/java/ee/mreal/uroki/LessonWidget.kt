@@ -20,12 +20,13 @@ import android.widget.RemoteViews
 class LessonWidget : AppWidgetProvider() {
 
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
-        ids.forEach { update(ctx, mgr, it) }
+        updateBatch(ctx, mgr, ids)
         scheduleTick(ctx)
     }
 
     override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, newOptions: Bundle) {
         update(ctx, mgr, id)
+        scheduleTick(ctx)
     }
 
     override fun onEnabled(ctx: Context) {
@@ -43,31 +44,44 @@ class LessonWidget : AppWidgetProvider() {
 
         fun updateAll(ctx: Context) {
             val mgr = AppWidgetManager.getInstance(ctx)
-            mgr.getAppWidgetIds(ComponentName(ctx, LessonWidget::class.java)).forEach { update(ctx, mgr, it) }
+            updateBatch(ctx, mgr, mgr.getAppWidgetIds(ComponentName(ctx, LessonWidget::class.java)))
             WeekWidget.updateAll(ctx)
             scheduleTick(ctx)
         }
 
-        /** Виджеты «Уроки» на экране: id и форма (small, medium, large, wide, tall). */
+        private fun dimensions(ctx: Context, options: Bundle): Pair<Int, Int> {
+            val landscape = ctx.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val widthKey = if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH
+            val heightKey = if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
+            val width = options.getInt(widthKey).takeIf { it > 0 } ?: 320
+            val height = options.getInt(heightKey).takeIf { it > 0 } ?: 170
+            return width to height
+        }
+
         fun placed(ctx: Context): List<Pair<Int, String>> {
             val mgr = AppWidgetManager.getInstance(ctx)
             return mgr.getAppWidgetIds(ComponentName(ctx, LessonWidget::class.java)).map { id ->
-                val o = mgr.getAppWidgetOptions(id)
-                val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).takeIf { it > 0 } ?: 320
-                val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).takeIf { it > 0 } ?: 170
+                val (w, h) = dimensions(ctx, mgr.getAppWidgetOptions(id))
                 id to WidgetArt.kindOf(w.toFloat(), h.toFloat())
             }
         }
 
-        fun update(ctx: Context, mgr: AppWidgetManager, id: Int) {
-            val o = mgr.getAppWidgetOptions(id)
-            // В портретной ориентации ширина — минимальная, высота — максимальная
-            val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).takeIf { it > 0 } ?: 320
-            val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).takeIf { it > 0 } ?: 170
+        fun update(ctx: Context, mgr: AppWidgetManager, id: Int) = updateBatch(ctx, mgr, intArrayOf(id))
+
+        private fun updateBatch(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
+            if (ids.isEmpty()) return
             val repo = Repo(ctx)
+            val snapshot = info(ctx, repo)
+            val now = System.currentTimeMillis()
+            ids.forEach { render(ctx, mgr, it, repo, snapshot, now) }
+        }
+
+        private fun render(ctx: Context, mgr: AppWidgetManager, id: Int, repo: Repo, snapshot: WidgetArt.Info, now: Long) {
+            val (w, h) = dimensions(ctx, mgr.getAppWidgetOptions(id))
             val v = RemoteViews(ctx.packageName, R.layout.widget_canvas)
-            v.setImageViewBitmap(R.id.img, WidgetArt.render(ctx, repo, info(ctx, repo), w.toFloat(), h.toFloat(), id = id))
-            val t = WidgetArt.timer
+            val frame = WidgetArt.frame(ctx, repo, snapshot, w.toFloat(), h.toFloat(), now, id)
+            v.setImageViewBitmap(R.id.img, frame.bitmap)
+            val t = frame.timer
             if (t != null && Build.VERSION.SDK_INT >= 31) {
                 val dip = android.util.TypedValue.COMPLEX_UNIT_DIP
                 v.setViewVisibility(R.id.cd, View.VISIBLE)
@@ -88,16 +102,26 @@ class LessonWidget : AppWidgetProvider() {
 
         /** Всё, что нужно для отрисовки. Это главный поток: в сеть отсюда нельзя, только кэш. */
         private fun info(ctx: Context, repo: Repo): WidgetArt.Info {
-            fun msg(a: String, b: String) = WidgetArt.Info(null, a to b, emptyList(), "", repo::dayLabel)
-            val id = repo.classId ?: return msg("Выбери класс", "Открой приложение «Уроки» и выбери класс")
+            val label = WidgetLabels(repo.settings.optString("lang", "ru"))
+            fun msg(a: String, b: String) = WidgetArt.Info(null, a to b, emptyList(), "", label::dayLabel)
+            val id = repo.classId ?: return msg(
+                label("Выбери класс", "Vali klass", "Choose a class"),
+                label("Открой приложение «Уроки» и выбери класс", "Vali rakenduses oma klass", "Choose your class in the app")
+            )
             val base = repo.cachedBase()
             val cur = repo.cachedCurrent(id)
             if (base == null || cur == null) {
                 UpdateWorker.runNow(ctx)
-                return msg("Загружаю расписание…", "Нужен интернет, обновится само")
+                return msg(
+                    label("Загружаю расписание…", "Laadin tunniplaani…", "Loading timetable…"),
+                    label("Нужен интернет, обновится само", "Ühenda seade internetiga", "Connect to the internet to refresh")
+                )
             }
             val lessons = repo.lessons(base, id, cur.items)
-            val st = repo.state(lessons) ?: return msg("Уроков пока нет", "На ближайшие две недели в расписании пусто")
+            val st = repo.state(lessons) ?: return msg(
+                label("Уроков пока нет", "Tunde veel pole", "No upcoming lessons"),
+                label("На ближайшие две недели в расписании пусто", "Järgmisel kahel nädalal tunde pole", "Nothing in the next two weeks")
+            )
             val later = lessons.filter { !it.removed && !it.isBreak && it.date > st.lesson.date }
             val nd = later.firstOrNull()?.date
             val nextDay = if (nd == null) emptyList() else later.filter { it.date == nd }
@@ -111,7 +135,7 @@ class LessonWidget : AppWidgetProvider() {
                 (0 until wb.length()).mapNotNull { i -> wb.optJSONObject(i)?.let { Triple(it.optString("name"), it.optString("s"), it.optString("e")) } }
                     .filter { it.second.isNotBlank() && it.third.isNotBlank() }.take(10)
             }
-            return WidgetArt.Info(st, null, nextDay, nd?.let { repo.dayLabel(it) } ?: "", repo::dayLabel, bells, lessons)
+            return WidgetArt.Info(st, null, nextDay, nd?.let { label.dayLabel(it) } ?: "", label::dayLabel, bells, lessons)
         }
 
         /** Обновить виджет точно в начале/конце урока (без интернета, из кэша). */
@@ -120,12 +144,17 @@ class LessonWidget : AppWidgetProvider() {
             val id = repo.classId ?: return
             val base = repo.cachedBase() ?: return
             val cur = repo.cachedCurrent(id) ?: return
-            val st = repo.state(repo.lessons(base, id, cur.items)) ?: return
+            val lessons = repo.lessons(base, id, cur.items)
+            val st = repo.state(lessons) ?: return
             val boundary = (if (st.now) st.lesson.end else st.lesson.start) + 1000
             // Кольцо и отсчёт показывают минуты — тогда обновляем раз в минуту, пока до урока меньше 100 минут
             // у каждого размера свои блоки: живой хотя бы один — тикаем раз в минуту
-            val live = placed(ctx).any { (wid, kind) -> WidgetArt.Cfg.from(repo.settings, WidgetArt.sizeOf(kind), wid).live } &&
-                (st.now || st.lesson.start - System.currentTimeMillis() < 100 * 60_000L)
+            val settings = repo.settings
+            val near = st.now || st.lesson.start - System.currentTimeMillis() < 100 * 60_000L
+            val live = placed(ctx).any { (wid, kind) ->
+                val cfg = WidgetArt.Cfg.from(settings, kind, wid)
+                cfg.design == "tiles" || cfg.design == "calendar" || (near && (cfg.live || cfg.design == "dots"))
+            }
             val nextMin = (System.currentTimeMillis() / 60_000 + 1) * 60_000 + 500
             val at = if (live) minOf(boundary, nextMin) else boundary
             val pi = PendingIntent.getBroadcast(
@@ -134,7 +163,7 @@ class LessonWidget : AppWidgetProvider() {
             )
             val am = ctx.getSystemService(AlarmManager::class.java)
             am.setAndAllowWhileIdle(AlarmManager.RTC, at, pi)
-            scheduleReminder(ctx, repo, repo.lessons(base, id, cur.items))
+            scheduleReminder(ctx, repo, lessons)
         }
 
         /** Напоминание за N минут до ближайшего урока (N из настроек, 0 — выкл). */

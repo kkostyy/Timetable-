@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
             .build()
 
         web = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#2a1d0c"))
+            setBackgroundColor(Color.parseColor(if (systemLight()) "#F3F4F6" else "#101114"))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
@@ -108,7 +108,24 @@ class MainActivity : ComponentActivity() {
         LessonWidget.updateAll(this)
     }
 
+    private fun systemLight(): Boolean {
+        val mode = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        return mode != android.content.res.Configuration.UI_MODE_NIGHT_YES
+    }
+
     inner class Bridge {
+        @JavascriptInterface
+        fun isLightMode(): Boolean = systemLight()
+
+        @JavascriptInterface
+        fun setLightBars(light: Boolean) {
+            runOnUiThread {
+                val bars = WindowCompat.getInsetsController(window, web)
+                bars.isAppearanceLightStatusBars = light
+                bars.isAppearanceLightNavigationBars = light
+            }
+        }
+
         @JavascriptInterface
         fun post(id: String, url: String, body: String) {
             io.execute {
@@ -201,10 +218,10 @@ class MainActivity : ComponentActivity() {
             runOnUiThread { startActivity(Intent(this@MainActivity, DiaryActivity::class.java).putExtra("url", url)) }
         }
 
-        /** Виджеты на экране для конструктора: [{id, kind}], kind — large | medium | small. */
+        /** Виджеты на экране для конструктора: [{id, kind}], kind — форма из WidgetArt.kindOf. */
         @JavascriptInterface
         fun getWidgets(): String = org.json.JSONArray(LessonWidget.placed(this@MainActivity).map { (id, kind) ->
-            org.json.JSONObject().put("id", id).put("kind", WidgetArt.sizeOf(kind))
+            org.json.JSONObject().put("id", id).put("kind", kind)
         }).toString()
 
         /** Какой виджет открыть в конструкторе (пришли из «Настроить виджет» на экране), -1 — никакой. */

@@ -1,8 +1,10 @@
-// Конструктор виджета: превью в настройках. Повторяет android WidgetArt.kt и iOS UrokiWidget.swift.
+import { getLang } from "./i18n.js";
+import { faceHTML } from "./faces.js";
+// Превью в конструкторе повторяет Android WidgetArt.kt.
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-export const WIDGET_DEFAULT = { style: "clean", tl: "lesson", tr: "ring", table: "next", t2: "none", t3: "none", count: "bell" };
-export const W_STYLES = [["clean", "Чистый"], ["glass", "Стекло"], ["gradient", "Градиент"], ["board", "Табло"], ["light", "Светлый"], ["ocean", "Океан"], ["mint", "Мята"], ["neon", "Неон"], ["sunset", "Закат"], ["paper", "Бумага"], ["purr", "Purr"], ["pribor", "Приборы"], ["forest", "Лес"]];
+export const WIDGET_DEFAULT = { design: "blocks", style: "clean", tl: "lesson", tr: "ring", table: "next", t2: "none", t3: "none", count: "bell", progress: "auto", cards: "fill", accent: "", font: "auto", radius: 26, background: "auto" };
+export const W_STYLES = [["graphite", "Графит"], ["clean", "Чистый"], ["glass", "Стекло"], ["gradient", "Градиент"], ["board", "Табло"], ["light", "Светлый"], ["ocean", "Океан"], ["mint", "Мята"], ["neon", "Неон"], ["sunset", "Закат"], ["paper", "Бумага"], ["purr", "Purr"], ["pribor", "Приборы"], ["forest", "Лес"]];
 export const W_TOPS = [["lesson", "Текущий урок"], ["ring", "Кольцо «осталось»"], ["countdown", "До звонка"], ["day", "Линия дня"], ["route", "Маршрут"], ["none", "Пусто"]];
 export const W_TABLES = [["next", "Следующие уроки"], ["days", "Сегодня | Завтра"], ["stats", "Показатели"], ["bells", "Звонки"], ["avg", "График среднего"], ["week", "Неделя"], ["agenda", "Повестка"], ["none", "Без таблицы"]];
 export const W_COUNTS = [["bell", "До звонка"], ["day", "До конца дня"]];
@@ -19,31 +21,43 @@ export const layoutOf = (cfg) => {
 /** Порядок: общие → свои у размера (per[kind]) → свои у конкретного виджета на экране (inst[id]). */
 export function widgetCfg(settings, kind, inst) {
   const w0 = settings.widget || {};
-  const w = { ...w0, ...((kind && w0.per && w0.per[kind]) || {}), ...((inst != null && w0.inst && w0.inst[inst]) || {}) };
+  const fallback = { tall: "large", wide: "medium", portrait: "large" }[kind];
+  const w = { ...w0, ...(w0.per?.[fallback] || {}), ...((kind && w0.per && w0.per[kind]) || {}), ...((inst != null && w0.inst && w0.inst[inst]) || {}) };
   const pick = (k, list) => (list.some(([v]) => v === w[k]) ? w[k] : WIDGET_DEFAULT[k]);
-  return { style: pick("style", W_STYLES), tl: pick("tl", W_TOPS), tr: pick("tr", W_TOPS), table: pick("table", W_TABLES),
-    t2: pick("t2", W_TABLES), t3: pick("t3", W_TABLES), count: pick("count", W_COUNTS) };
+  return { design: ["tiles", "calendar", "dots"].includes(w.design) ? w.design : "blocks", style: pick("style", W_STYLES), tl: pick("tl", W_TOPS), tr: pick("tr", W_TOPS), table: pick("table", W_TABLES),
+    t2: pick("t2", W_TABLES), t3: pick("t3", W_TABLES), count: pick("count", W_COUNTS),
+    progress: ["auto", "solid", "thin", "ticks", "bar"].includes(w.progress) ? w.progress : "auto",
+    cards: ["fill", "outline", "plain"].includes(w.cards) ? w.cards : "fill",
+    font: ["auto", "sans", "serif", "mono", "condensed"].includes(w.font) ? w.font : "auto",
+    radius: Number.isInteger(w.radius) && w.radius >= 0 && w.radius <= 40 ? w.radius : 26,
+    background: ["auto", "style", "halo", "rings"].includes(w.background) ? w.background : "auto",
+    accent: typeof w.accent === "string" && /^#[0-9a-f]{6}$/i.test(w.accent) ? w.accent : "" };
 }
 
 // Пример, когда расписания ещё нет (и для картинок вариантов)
 export function sampleCtx(now = new Date()) {
-  const d = new Date(now); d.setSeconds(0, 0);
+  const d = new Date(now); d.setHours(11, 12, 0, 0);
   const at = (h, m, dd = 0) => { const x = new Date(d); x.setDate(x.getDate() + dd); x.setHours(h, m, 0, 0); return x; };
   const L = (p, s, e, subject, room, extra = {}, dd = 0) => ({
     period: String(p), start: at(...s, dd), end: at(...e, dd), startText: `${s[0]}:${String(s[1]).padStart(2, "0")}`,
     endText: `${e[0]}:${String(e[1]).padStart(2, "0")}`, subject, room, changed: false, isBreak: false, ...extra,
   });
-  const nowL = L(2, [d.getHours(), 0], [d.getHours() + 1, 30], "Andmebaasisüsteemid", "B-105");
+  const [coding, database, geo, sports] = {
+    ru: ["Программирование II", "Базы данных", "География", "Физкультура"],
+    et: ["Programmeerimine II", "Andmebaasisüsteemid", "Geograafia", "Kehaline kasvatus"],
+    en: ["Programming II", "Databases", "Geography", "Physical education"],
+  }[getLang()];
+  const nowL = L(2, [d.getHours(), 0], [d.getHours() + 1, 30], database, "B-105");
   nowL.start = new Date(+d - 62 * 60e3); nowL.end = new Date(+d + 28 * 60e3);
   const hm = (x) => `${x.getHours()}:${String(x.getMinutes()).padStart(2, "0")}`;
   nowL.startText = hm(nowL.start); nowL.endText = hm(nowL.end);
   const after = (min, dur) => { const s = new Date(+nowL.end + min * 60e3); return [s, new Date(+s + dur * 60e3)]; };
   const mk = (p, [s, e], subject, room, extra) => ({ period: String(p), start: s, end: e, startText: hm(s), endText: hm(e), subject, room, changed: false, isBreak: false, ...extra });
-  const prev = mk(1, [new Date(+nowL.start - 100 * 60e3), new Date(+nowL.start - 10 * 60e3)], "Programmeerimine II", "A-214");
-  const n3 = mk(3, after(30, 90), "Geograafia", "C-302", { changed: true });
-  const n4 = mk(4, after(130, 90), "Kehakultuur", "Спортзал");
+  const prev = mk(1, [new Date(+nowL.start - 100 * 60e3), new Date(+nowL.start - 10 * 60e3)], coding, "A-214");
+  const n3 = mk(3, after(30, 90), geo, "C-302", { changed: true });
+  const n4 = mk(4, after(130, 90), sports, "Спортзал");
   const day = [prev, nowL, n3, n4];
-  const tom = [L(1, [8, 30], [10, 0], "Programmeerimine II", "A-214", {}, 1), L(2, [10, 10], [11, 40], "Andmebaasisüsteemid", "B-105", {}, 1), L(3, [12, 10], [13, 40], "Geograafia", "C-302", {}, 1)];
+  const tom = [L(1, [8, 30], [10, 0], coding, "A-214", {}, 1), L(2, [10, 10], [11, 40], database, "B-105", {}, 1), L(3, [12, 10], [13, 40], geo, "C-302", {}, 1)];
   return { dayLabel: () => "Сегодня", st: { mode: "now", lesson: nowL, index: 1, lessons: day, rest: [n3, n4] }, nextDay: tom, nextDayLabel: "Завтра", now: d, stats: { avg: "3,76", miss: "2,4 %", missSub: "10 из 412" },
     avgSeries: [3.4, 3.5, 3.45, 3.6, 3.55, 3.62, 3.7, 3.68, 3.74, 3.76],
     week: sampleWeek(d),
@@ -76,13 +90,16 @@ const timeRoom = (l) => `${l.startText}–${l.endText}${l.room ? " · " + esc(l.
 
 function ring(c, size) {
   const { st, now } = c; const l = st.lesson;
-  const sw = size * 0.09, r = size / 2 - sw / 2 - 1, circ = 2 * Math.PI * r, h = size / 2;
+  const sw = size * (c.progress === "thin" ? 0.032 : 0.065), r = size / 2 - sw / 2 - 1, circ = 2 * Math.PI * r, h = size / 2;
   const tg = target(c); const frac = tg.frac;
   const m = minsTo(tg.t, now);
   const hm = (x) => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, "0")}`;
   const [num, cap] = tg.day ? [m >= 60 ? hm(m) : m, m >= 60 ? "ч до конца" : "мин до конца"] : st.mode === "now" ? (m >= 60 ? [hm(m), "ч"] : [m, "мин"]) : m < 100 ? [m, "до урока"] : [l.startText, "начало"];
   let marks;
-  if (c.style === "board" || c.style === "pribor") {
+  if (c.progress === "bar") {
+    return `<div class="wg-meter" style="width:${size}px"><b style="font-size:${size * .26}px">${num}</b><small>${cap}</small><progress max="1" value="${frac}"></progress></div>`;
+  }
+  if (c.progress === "ticks" || (c.progress === "auto" && ["board", "pribor"].includes(c.style))) {
     marks = Array.from({ length: 30 }, (_, i) => {
       const a = (i / 30) * 2 * Math.PI - Math.PI / 2, r1 = r - sw / 2, r2 = r + sw / 2;
       return `<line x1="${(h + r1 * Math.cos(a)).toFixed(1)}" y1="${(h + r1 * Math.sin(a)).toFixed(1)}" x2="${(h + r2 * Math.cos(a)).toFixed(1)}" y2="${(h + r2 * Math.sin(a)).toFixed(1)}" stroke="${i < 30 * frac ? "var(--wacc)" : "var(--wtrack)"}" stroke-width="${Math.max(2, size * 0.025)}" stroke-linecap="round"/>`;
@@ -170,7 +187,7 @@ function agenda(c, w, h) {
   const k = Math.max(0.75, Math.min(1, h / 150));
   const lw = narrow ? w : Math.min(96, w * 0.3);
   const textH = 17 * k * 1.25 + 36 * k * 1.05 + 12 * 1.3 + 12;
-  const rs = narrow ? 34 : Math.min(54, lw, h - textH), sw = rs * 0.13, r = rs / 2 - sw / 2, circ = 2 * Math.PI * r;
+  const rs = narrow ? 34 : Math.max(0, Math.min(54, lw, h - textH)), sw = rs * 0.13, r = rs / 2 - sw / 2, circ = 2 * Math.PI * r;
   const items = [...(st.mode === "now" ? [l] : []), ...(st.rest || []).filter((x) => !x.isBreak && !x.removed), ...(st.mode === "now" ? [] : [l])]
     .sort((a, b) => a.start - b.start);
   const all = [...items, ...c.nextDay.map((x) => ({ ...x, tom: true }))];
@@ -187,7 +204,7 @@ function agenda(c, w, h) {
       ${rs >= 28 ? ringH : `<div hidden>`}<svg width="${rs}" height="${rs}"><circle cx="${rs / 2}" cy="${rs / 2}" r="${r}" fill="none" stroke="var(--wtrack)" stroke-width="${sw}"/>
         <circle cx="${rs / 2}" cy="${rs / 2}" r="${r}" fill="none" stroke="var(--wacc)" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${(circ * (1 - frac)).toFixed(1)}" transform="rotate(-90 ${rs / 2} ${rs / 2})"/></svg>
         <span class="mono" style="font-size:${rs * 0.3}px">${av ? av.toFixed(1).replace(".", ",") : Math.round(frac * 100)}</span></div></div>
-    <div class="ag-list${Math.min(all.length, rows) * (ch + 6) - 6 > h + 1 ? " more" : ""}">${all.slice(0, rows).map(card).join("") || `<div class="ag-c"><b>Уроков больше нет</b></div>`}</div></div>`;
+    <div class="ag-list${Math.min(all.length, rows) * (ch + 6) - 6 > lh + 1 ? " more" : ""}">${all.slice(0, rows).map(card).join("") || `<div class="ag-c"><b>Уроков больше нет</b></div>`}</div></div>`;
 }
 const t2day = (wd, c) => (c.dayLabel && c.st.lesson && c.dayLabel(c.st.lesson) !== "Сегодня" ? esc(c.dayLabel(c.st.lesson)) : wd);
 
@@ -197,14 +214,13 @@ const block = (c, b, h, side, w) => (b === "ring" ? ring(c, side) : b === "count
 
 export function topHTML(c, cfg, w, h, edit = false) {
   const compact = (b) => b === "ring" || b === "countdown";
-  // в конструкторе показываем оба слота, пустой — пунктиром с «+»
-  const slots = edit ? [["tl", cfg.tl], ["tr", cfg.tr]] : [["tl", cfg.tl], ["tr", cfg.tr]].filter(([, b]) => b !== "none");
+  const slots = [["tl", cfg.tl], ["tr", cfg.tr]].filter(([, b]) => b !== "none");
   if (!slots.length) slots.push(["tl", "lesson"]);
   const isCmp = ([k, b]) => (b === "none" ? k === "tr" : compact(b));
   const bs = slots.map(isCmp);
   const all = bs.every(Boolean), mixed = slots.length > 1 && !all && bs.some(Boolean);
   const side = Math.min(h, w * 0.38);
-  const bw = (cmp) => (slots.length > 1 ? (cmp && mixed ? side : all ? (w - 14) / 2 : w - side - 14) : w);
+  const bw = (cmp) => (slots.length > 1 ? (cmp && mixed ? side : mixed ? w - side - 14 : (w - 14) / 2) : w);
   return `<div class="wg-top" style="height:${h}px">${slots.map((sl, i) => {
     const [k, b] = sl; const cmp = bs[i];
     const inner = b === "none" ? `<div class="wg-empty">+</div>` : block(c, b, h, Math.min(side, all && slots.length > 1 ? (w - 14) / 2 : side), bw(cmp));
@@ -287,62 +303,70 @@ export function tableHTML(c, cfg, w, h, cols = 2) {
   const items = upcoming(c);
   if (!items.length) return `<div class="wg-tab" style="height:${h}px">${cell("Сегодня больше уроков нет", c.nextDay[0] ? `${c.nextDayLabel}: ${c.nextDay[0].startText}` : "")}</div>`;
   const rows = Math.min(rowsFor(h), items.length);
-  const inner = items.slice(0, rows).map(([x, note]) => cols === 1
-    ? cell(subj(x), timeRoom(x) + (note ? " · " + note : ""), { red: x.changed })
-    : cell(subj(x), note, { red: x.changed }) + cell(x.startText, esc(x.room || ""), { mono: true, red: x.changed })).join("");
-  return `<div class="wg-tab" style="height:${h}px">${grid(inner, cols, rows, cols === 2 ? "1.3fr 1fr" : "1fr")}</div>`;
+  const inner = items.slice(0, rows).map(([x, note]) => {
+    if (cols === 1) return cell(subj(x), [x.startText, esc(x.room || "")].filter(Boolean).join(" · "), { red: x.changed });
+    return `<div class="wg-cell wg-upcoming"><strong class="mono${x.changed ? " red" : ""}">${x.startText}</strong>
+      <div><b>${subj(x)}</b>${note ? `<small class="${x.changed ? "red" : ""}">${esc(note)}</small>` : ""}</div>
+      <span class="mono">${esc(x.room || "")}</span></div>`;
+  }).join("");
+  return `<div class="wg-tab" style="height:${h}px">${grid(inner, 1, rows)}</div>`;
 }
 
 /** Весь виджет. kind: large | medium | small. */
 export function widgetHTML(cfg, c, kind = "large", photo = null, edit = false) {
-  const [W, H] = { large: [340, 360], medium: [340, 160], small: [160, 160] }[kind];
-  const pad = 16, iw = W - pad * 2, ih = H - pad * 2;
-  c = { ...c, style: cfg.style, count: cfg.count };
+  const [W, H] = { large: [340, 360], tall: [160, 360], wide: [340, 80], portrait: [340, 270], medium: [340, 160], small: [160, 160] }[kind];
+  if (cfg.design && cfg.design !== "blocks") return faceHTML(cfg, c, W, H);
+  const pad = W < 200 || H < 100 ? 13 : 16, iw = W - pad * 2, ih = H - pad * 2;
+  c = { ...c, style: cfg.style, count: cfg.count, progress: cfg.progress || "auto" };
   let inner;
-  // низ: один блок на всю ширину или 2–3 колонки (раскладки 2+2 и 1+3)
-  const bottom = (hh, ed) => {
-    if (!ed) {
-      // колонка уже 120 и строка ниже 100 нечитаемы: лишние блоки встают ниже или не показываются
-      const list = bottomsOf(cfg); if (!list.length) return "";
-      const nc0 = Math.min(list.length, Math.max(1, Math.floor((iw + 10) / 130)));
-      const shown = list.slice(0, nc0 * Math.max(1, Math.floor((hh + 10) / 110)));
-      const nc = Math.min(nc0, shown.length), nr = Math.ceil(shown.length / nc), rh = (hh - 10 * (nr - 1)) / nr;
-      return `<div class="wg-botg" style="height:${hh}px">${Array.from({ length: nr }, (_, r) => {
-        const row = shown.slice(r * nc, r * nc + nc), gw = (iw - 10 * (row.length - 1)) / row.length;
-        return `<div class="wg-bot" style="height:${rh}px">${row.map((v) => `<div style="width:${gw}px">${tableHTML(c, { ...cfg, table: v }, gw, rh, gw > 220 ? 2 : 1)}</div>`).join("")}</div>`;
-      }).join("")}</div>`;
-    }
-    const keys = ["table", "t2", "t3"].filter((k, i) => i === 0 || (cfg[k] && cfg[k] !== "none") || (ed && cfg._n > i));
-    const n = keys.length, gw = (iw - 10 * (n - 1)) / n;
-    const one = (k) => { const v = cfg[k]; const body = !v || v === "none" ? (ed ? `<div class="wg-empty">+</div>` : "") : tableHTML(c, { ...cfg, table: v }, gw, hh, n > 1 ? 1 : 2);
-      return ed ? `<div class="wg-slot" data-slot="${k}" data-lab="низ${n > 1 ? " " + (keys.indexOf(k) + 1) : ""}" style="height:${hh}px;width:${gw}px">${body}</div>` : `<div style="width:${gw}px">${body}</div>`; };
-    return `<div class="wg-bot" style="height:${hh}px">${keys.map(one).join("")}</div>`;
+  // Те же минимумы колонок и строк, что в WidgetArt.Draw.bottom.
+  const bottom = (hh) => {
+    const keys = ["table", "t2", "t3"].filter(k => cfg[k] && cfg[k] !== "none");
+    if (!keys.length) return "";
+    const cols = Math.min(keys.length, Math.max(1, Math.floor((iw + 10) / 130)));
+    const shown = keys.slice(0, cols * Math.max(1, Math.floor((hh + 10) / 110)));
+    const rows = Math.ceil(shown.length / cols), rh = (hh - 10 * (rows - 1)) / rows;
+    const bands = Array.from({ length: rows }, (_, r) => {
+      const row = shown.slice(r * cols, (r + 1) * cols);
+      const width = (iw - 10 * (row.length - 1)) / row.length;
+      const cells = row.map(k => {
+        const body = tableHTML(c, { ...cfg, table: cfg[k] }, width, rh, width > 220 ? 2 : 1);
+        const attrs = edit ? `class="wg-slot" data-slot="${k}"` : "";
+        return `<div ${attrs} style="height:${rh}px;width:${width}px">${body}</div>`;
+      }).join("");
+      return `<div class="wg-bot" style="height:${rh}px">${cells}</div>`;
+    });
+    return `<div class="wg-botg" style="height:${hh}px">${bands.join("")}</div>`;
   };
-  const tableSlot = (hh) => bottom(hh, true);
-  if (kind === "small") {
-    const b = [cfg.tr, cfg.tl].find((x) => x === "ring" || x === "countdown");
+  const hasTop = cfg.tl !== "none" || cfg.tr !== "none";
+  if (kind === "wide") {
     const l = c.st.lesson;
-    inner = !b && cfg.tl === "none" && cfg.tr === "none" && cfg.table === "agenda" ? agenda({ ...c }, iw, ih) : b ? `<div class="wg-small wg-s-${b}">${b === "ring" ? ring(c, ih - 40) : countdown(c, ih - 40, iw)}<b>${subj(l)}</b><span class="mono">${esc(l.room || l.startText)}</span></div>` : lesson(c, ih);
-  } else if (edit && cfg.tl === "none" && cfg.tr === "none" && cfg.table !== "none") {
-    inner = tableSlot(ih);
-  } else if (edit && kind === "large") {
-    const th = Math.min(ih * 0.36, 130);
-    inner = topHTML(c, cfg, iw, th, true) + `<div style="height:14px"></div>` + tableSlot(ih - th - 14);
-  } else if (edit) {
-    inner = topHTML(c, cfg, iw, ih, true);
-  } else if (kind === "medium") {
-    inner = cfg.tl === "none" && cfg.tr === "none" && cfg.table !== "none" ? bottom(ih) : topHTML(c, cfg, iw, ih);
-  } else if (cfg.tl === "none" && cfg.tr === "none") {
-    inner = cfg.table === "none" ? topHTML(c, cfg, iw, ih) : bottom(ih);
-  } else if (cfg.table === "none") {
-    inner = topHTML(c, cfg, iw, ih);
+    const m = minsTo(c.st.mode === "now" ? l.end : l.start, c.now);
+    const right = m < 60 ? `${m} мин` : c.st.mode === "now" || m < 180 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} ч` : l.startText;
+    inner = `<div class="wg-strip"><div><b>${subj(l)}</b><span>${timeRoom(l)}</span></div><strong>${right}</strong></div>`;
+  } else if (kind === "tall") {
+    const th = Math.min(ih * .42, 150);
+    const top = block(c, cfg.tl, th, Math.min(iw, th), iw);
+    const lower = tableHTML(c, cfg.table === "none" ? { ...cfg, table: "next" } : cfg, iw, ih - th - 12, 1);
+    const slot = (k, body) => edit ? `<div class="wg-slot" data-slot="${k}">${body}</div>` : body;
+    inner = `<div class="wg-tall" style="height:${th}px">${slot("tl", top)}</div>${slot("table", lower)}`;
+  } else if (kind === "small") {
+    const timer = [cfg.tr, cfg.tl].find(x => x === "ring" || x === "countdown");
+    const l = c.st.lesson;
+    const main = [cfg.tl, cfg.tr].find(x => x !== "none") || "lesson";
+    inner = !hasTop && cfg.table === "agenda" ? agenda(c, iw, ih) : timer ? `<div class="wg-small wg-s-${timer}">${block(c, timer, ih - 40, ih - 40, iw)}<b>${subj(l)}</b><span class="mono">${esc(l.room || l.startText)}</span></div>` : block(c, main, ih, iw, iw);
+  } else if (!hasTop && cfg.table !== "none") {
+    inner = bottom(ih);
+  } else if (kind === "medium" || cfg.table === "none") {
+    inner = topHTML(c, cfg, iw, ih, edit);
   } else {
-    const th = Math.min(ih * 0.36, 130);
-    inner = topHTML(c, cfg, iw, th) + `<div style="height:14px"></div>` + bottom(ih - th - 14);
+    const th = Math.max(100, Math.min(ih * 0.36, 130));
+    inner = topHTML(c, cfg, iw, th, edit) + '<div style="height:14px"></div>' + bottom(ih - th - 14);
   }
   // одно style-атрибутом: второй браузер молча выкидывает, и фото не видно
+  if (cfg.background && cfg.background !== "auto") photo = null;
   const bg = photo ? `;background-image:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.55)),url(${photo})` : "";
-  return `<div class="wg wg-${cfg.style}${photo ? " wg-photo" : ""}${edit ? " wg-edit" : ""}" style="width:${W}px;height:${H}px${bg}"><div class="wg-in">${inner}</div></div>`;
+  return `<div class="wg wg-${cfg.style} face-${cfg.font || "auto"} surface-${cfg.background || "auto"} cards-${cfg.cards || "fill"}${photo ? " wg-photo" : ""}${edit ? " wg-edit" : ""}" style="width:${W}px;height:${H}px;border-radius:${cfg.radius ?? 26}px${cfg.accent ? ";--wacc:" + cfg.accent : ""}${bg}"><div class="wg-in">${inner}</div></div>`;
 }
 
 /** Уменьшает крупное название урока, если оно не влезает в две строки. */
