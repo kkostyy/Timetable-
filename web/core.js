@@ -200,6 +200,32 @@ export function isNewcomerEstonian(raw, groups, classes) {
   const g = (groups || []).filter((x) => (x || "").trim());
   return /^eesti k/.test(p) && !g.length && (classes || []).length >= 3;
 }
+// Предмет без номера группы в названии: «Võõrkeel tasemel B2 grupp 2» → «Võõrkeel tasemel B2»
+export const subjKey = (raw) => String(raw || "").replace(/(^|[\s,.:-]+)(grupp|rühm|ruhm|group|gr\.?|гр\.?|группа)\s*\d+\s*$/i, "").replace(/\s+\d+\s*$/, "").trim() || String(raw || "");
+
+/**
+ * Предметы класса, где есть что выбрать: группы (Grupp 1, Grupp 2…) или варианты названия (… grupp 1, … grupp 2).
+ * [{ key, raws, options: [{ v, raw? }] }]
+ */
+export function subjectChoices(base, classId, items) {
+  const by = {};
+  for (const it of items || []) {
+    if (it.cls && !it.cls.includes(classId)) continue;
+    const raw = it.name || base.subjects[it.subj] || "";
+    if (!raw || /vahetund|soogi/.test(plain(raw))) continue;
+    const k = subjKey(raw);
+    const x = (by[k] = by[k] || { key: k, raws: new Set(), groups: new Set() });
+    x.raws.add(raw);
+    (it.g || []).map((g) => (g || "").trim()).filter(Boolean).forEach((g) => x.groups.add(g));
+  }
+  const coll = new Intl.Collator("et", { numeric: true });
+  return Object.values(by).map((x) => {
+    const raws = [...x.raws].sort(coll.compare), groups = [...x.groups].sort(coll.compare);
+    const options = groups.length > 1 ? groups.map((v) => ({ v })) : raws.length > 1 ? raws.map((r) => ({ v: "raw:" + r, raw: r })) : [];
+    return { key: x.key, raws, groups, options };
+  }).sort((a, b) => coll.compare(a.key, b.key));
+}
+
 // Урок, скрытый вручную: день недели + номер урока + предмет (каждую неделю)
 export const slotKey = (date, p, raw) => `${new Date(date + "T12:00:00").getDay()}|${p}|${raw}`;
 
@@ -209,6 +235,9 @@ export function buildLessons(base, classId, settings, items, dictFns) {
   const opt = { ...DEFAULT_OPTIONS, ...settings };
   const myGroups = (settings.groups && settings.groups[classId]) || {};
   const subjGroups = (settings.subjGroups && settings.subjGroups[classId]) || {};
+  // выбор «предмет → группа» из списка «Мои группы»: важнее старых настроек
+  const pick = (settings.subjPick && settings.subjPick[classId]) || {};
+  const hasPick = Object.keys(pick).length > 0;
   const hide = (opt.hide || []).map(plain);
   const hiddenSlots = new Set((settings.hidden && settings.hidden[classId]) || []);
   const slots = {};
@@ -223,7 +252,12 @@ export function buildLessons(base, classId, settings, items, dictFns) {
     if (isBreak && !opt.showBreaks) continue;
 
     const gnames = (it.g || []).map((g) => (g || "").trim()).filter(Boolean);
-    if (gnames.length) {
+    const pk = hasPick ? pick[subjKey(raw)] : null;
+    if (pk) {
+      if (pk === "*") { /* все группы */ }
+      else if (pk.startsWith("raw:")) { if (raw !== pk.slice(4)) continue; }
+      else if (gnames.length && !gnames.includes(pk)) continue;
+    } else if (gnames.length) {
       const ok = gnames.some((g) => {
         const d = divisionOf(base, classId, g);
         if (d === null) return true;

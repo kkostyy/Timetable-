@@ -260,6 +260,7 @@ class Repo(private val ctx: Context) {
         val hide = s.optJSONArray("hide")?.let { a -> (0 until a.length()).map { plain(a.getString(it)) } } ?: listOf(plain("uussisserändaja"))
         val mine = s.optJSONObject("groups")?.optJSONObject(id) ?: JSONObject()
         val subjGroups = s.optJSONObject("subjGroups")?.optJSONObject(id) ?: JSONObject()
+        val pick = s.optJSONObject("subjPick")?.optJSONObject(id) ?: JSONObject()
         val hiddenSlots = s.optJSONObject("hidden")?.optJSONArray(id)?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet()
         val divs = base.optJSONObject("groups")?.optJSONObject(id) ?: JSONObject()
         fun divisionOf(g: String): String? {
@@ -290,7 +291,12 @@ class Repo(private val ctx: Context) {
 
             val ga = it.optJSONArray("g") ?: JSONArray()
             val gnames = (0 until ga.length()).map { k -> ga.optString(k).trim() }.filter { g -> g.isNotBlank() }
-            if (gnames.isNotEmpty()) {
+            val pk = if (pick.length() > 0) pick.optString(subjKey(raw)) else ""
+            if (pk.isNotBlank()) {
+                if (pk == "*") { /* все группы */ }
+                else if (pk.startsWith("raw:")) { if (raw != pk.removePrefix("raw:")) continue }
+                else if (gnames.isNotEmpty() && pk !in gnames) continue
+            } else if (gnames.isNotEmpty()) {
                 val ok = gnames.any { g ->
                     val d = divisionOf(g) ?: return@any true
                     val my = subjGroups.optString(raw).ifBlank { mine.optString(d) }
@@ -319,6 +325,13 @@ class Repo(private val ctx: Context) {
             .filter { s2 -> !s2.removed || active.none { a -> a.date == s2.date && a.start < s2.end && a.end > s2.start } }
             .onEach { it.icon = iconFor(it.subjects.firstOrNull() ?: "") }
             .sortedWith(compareBy({ it.start }, { it.removed }))
+    }
+
+    /** Предмет без номера группы в названии, как subjKey в web/core.js. */
+    private fun subjKey(raw: String): String {
+        val a = raw.replace(Regex("(^|[\\s,.:-]+)(grupp|rühm|ruhm|group|gr\\.?|гр\\.?|группа)\\s*\\d+\\s*$", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s+\\d+\\s*$"), "").trim()
+        return a.ifBlank { raw }
     }
 
     fun state(lessons: List<Lesson>, now: Long = System.currentTimeMillis()): State? {

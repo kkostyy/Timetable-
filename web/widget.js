@@ -104,7 +104,9 @@ function countdown(c, h, w = 0) {
   const p2 = (n) => String(n).padStart(2, "0");
   const txt = sec >= 3600 ? `${Math.floor(sec / 3600)}:${p2(Math.floor(sec / 60) % 60)}:${p2(sec % 60)}` : `${Math.floor(sec / 60)}:${p2(sec % 60)}`;
   const bell = w > 200 ? Math.min(h * 0.62, 58) : 0;
-  const size = Math.max(18, Math.min(h * 0.5, (w - (bell ? bell + 12 : 0)) * 0.3 || h * 0.42));
+  // ширина цифр ~0.6 em: «10:04:44» должно влезть целиком
+  const tw = w - (bell ? bell + 12 : 0);
+  const size = Math.max(14, Math.min(h * 0.5, tw ? tw / (txt.length * 0.62) : h * 0.42));
   return `<div class="wg-cd"><div><small style="font-size:${Math.min(15, Math.max(12, h * 0.11))}px">${tg.day ? "До конца дня" : st.mode === "now" ? "До звонка" : "До урока"}</small><b style="font-size:${size}px">${txt}</b></div>${bell ? `<span class="wg-bellbtn" style="width:${bell}px;height:${bell}px;border-radius:${bell * 0.3}px">${BELL}</span>` : ""}</div>`;
 }
 

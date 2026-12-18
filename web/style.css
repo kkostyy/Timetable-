@@ -1013,3 +1013,15 @@ button:active, .pill:active, .act:active, .chip:active, .dtile:active, .rbtn:act
 #wgReset { margin: 2px 0 10px; }
 .wg-inst .chip { height: 34px; padding: 0 12px; }
 .wg-inst .chip.on { border-color: var(--accent); color: var(--accent); background: color-mix(in oklab, var(--accent) 14%, transparent); }
+
+/* мои группы: предмет → группа */
+.sg-h { font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 4px; }
+.sg-list { display: flex; flex-direction: column; gap: 6px; }
+.sg-row { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 10px; border-radius: 16px; background: var(--card2); min-width: 0; }
+.sg-ic { flex: none; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: rgba(127,127,127,.14); color: var(--accent); }
+.sg-ic svg { width: 18px; height: 18px; }
+.sg-name { flex: 1; min-width: 0; font-weight: 600; font-size: 15px; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.sg-row select { flex: none; width: auto; max-width: 42%; min-height: 40px; padding: 8px 12px; border-radius: 12px; background: rgba(127,127,127,.12); color: var(--muted); font-size: 14px; }
+.sg-row select.on { color: var(--accent); background: color-mix(in oklab, var(--accent) 16%, transparent); font-weight: 700; }
+.sg-x { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(127,127,127,.14); color: var(--muted); font-size: 18px; cursor: pointer; }
+.sg-add { margin-top: 4px; }

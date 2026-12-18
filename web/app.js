@@ -1,5 +1,5 @@
 import {
-  makePost, fetchBase, fetchCurrent, makeDict, buildLessons, computeState, dayLabel, regularItems,
+  subjectChoices, subjKey, makePost, fetchBase, fetchCurrent, makeDict, buildLessons, computeState, dayLabel, regularItems,
   changeKey, ymd, addDays, mondayOf, atTime, DAY_SHORT, DAY_FULL, pad, DEFAULT_OPTIONS,
   DEFAULT_SCHOOL, parseEduLink, hmText,
 } from "./core.js";
@@ -920,7 +920,7 @@ function openGroups() {
 
 // ---------- ЗАМЕНЫ ----------
 function changeRowsFor(items, classId) {
-  return buildLessons(base, classId, { ...settings, groups: {} }, items, dict).filter((l) => l.changed || l.removed);
+  return buildLessons(base, classId, { ...settings, groups: {}, subjGroups: {}, subjPick: {} }, items, dict).filter((l) => l.changed || l.removed);
 }
 
 function renderChanges(now) {
@@ -1271,8 +1271,9 @@ function widgetWeek(lessons, now) {
     const date = ymd(addDays(mon, i));
     const day = lessons.filter((l) => l.date === date && !l.isBreak);
     const cells = [];
-    day.forEach((l) => {
-      const n = Number(l.period); const k = n >= 1 && n <= 10 ? n - 1 : cells.length;
+    // по порядку уроков в дне: сдвоенные уроки иначе дают дыры
+    day.filter((l) => !l.removed || !day.some((x) => !x.removed && x.startText === l.startText)).forEach((l) => {
+      const k = cells.length;
       if (k > 9) return;
       const v = l.removed ? "r" : l.start <= now && now < l.end ? "now" : l.end <= now ? "x" : l.changed ? "c" : "n";
       if (!cells[k] || cells[k] === "r") cells[k] = v;
@@ -1500,38 +1501,75 @@ function fillClasses() {
     (base ? base.classes : []).map((c) => `<option value="${esc(c.id)}" ${c.id === settings.classId ? "selected" : ""}>${esc(c.name)}${c.note ? " — " + esc(c.note) : ""}</option>`).join("");
 }
 
+// Мои группы: список предметов, у каждого — своя группа. Чего нет в списке — «Добавить предмет».
+const SUBJ_FIRST = /ingl|english|англ|võõrkeel|voorkeel|eesti|эст|matem|матем|vene|русск/i;
 function fillGroups() {
   const box = $("#groupFields");
-  const divs = (base && base.groups[settings.classId]) || {};
-  const mine = (settings.groups && settings.groups[settings.classId]) || {};
-  box.innerHTML = Object.keys(divs).filter((d) => divs[d].names.length > 1).map((d) => {
-    const div = divs[d];
-    const subj = [...new Set(div.subjects.map((s) => dict.subjectName(s, settings.lang)))].slice(0, 3).join(", ");
-    const sg = (settings.subjGroups && settings.subjGroups[settings.classId]) || {};
-    const per = div.subjects.length > 1 ? `<details class="subj-groups" ${div.subjects.some((x) => sg[x]) ? "open" : ""}><summary>Отдельно по предметам</summary>
-      ${div.subjects.map((raw) => `<label class="field"><span>${esc(dict.subjectName(raw, settings.lang))}</span><select data-subj="${esc(raw)}">
-        <option value="">Как выше</option>
-        ${div.names.map((n) => `<option value="${esc(n)}" ${sg[raw] === n ? "selected" : ""}>${esc(dict.groupName(n, settings.lang))}</option>`).join("")}
-      </select></label>`).join("")}</details>` : "";
-    return `<label class="field"><span>Моя группа · ${esc(subj)}</span><select data-div="${esc(d)}">
-      <option value="">Все группы</option>
-      ${div.names.map((n) => `<option value="${esc(n)}" ${mine[d] === n ? "selected" : ""}>${esc(dict.groupName(n, settings.lang))}</option>`).join("")}
-    </select></label>${per}`;
-  }).join("");
-  box.querySelectorAll("select[data-subj]").forEach((s) => (s.onchange = () => {
+  const cid = settings.classId;
+  if (!base || !cid) { box.innerHTML = ""; return; }
+  const items = (current && current.items) || [];
+  const all = subjectChoices(base, cid, items);
+  const allGroups = [...new Set(all.flatMap((x) => x.groups))];
+  const pick = (settings.subjPick && settings.subjPick[cid]) || {};
+  const extra = (settings.subjExtra && settings.subjExtra[cid]) || [];
+  const oldSubj = (settings.subjGroups && settings.subjGroups[cid]) || {};
+  const oldDiv = (settings.groups && settings.groups[cid]) || {};
+  const divs = base.groups[cid] || {};
+  const divOf = (g) => Object.keys(divs).find((d) => divs[d].names.includes(g));
+  const nameOf = (x) => subjKey(dict.subjectName(x.raws[0], settings.lang)) || x.key;
+  const rank = (x) => (SUBJ_FIRST.test(x.key + " " + nameOf(x)) ? 0 : 1);
+  const shown = all.filter((x) => x.options.length || extra.includes(x.key))
+    .sort((a, b) => rank(a) - rank(b) || nameOf(a).localeCompare(nameOf(b)));
+  // что выбрано сейчас, с учётом старых настроек
+  const cur = (x) => {
+    if (pick[x.key]) return pick[x.key] === "*" ? "" : pick[x.key];
+    for (const r of x.raws) if (oldSubj[r]) return oldSubj[r];
+    for (const g of x.groups) { const d = divOf(g); if (d && oldDiv[d]) return oldDiv[d]; }
+    return "";
+  };
+  const optLabel = (x, o) => (o.raw ? (o.raw.slice(x.key.length).replace(/^[\s,.:-]+/, "") || o.raw) : dict.groupName(o.v, settings.lang));
+  const row = (x) => {
+    const opts = x.options.length ? x.options : allGroups.map((v) => ({ v }));
+    const v = cur(x);
+    return `<div class="sg-row"><span class="sg-ic">${ic(iconForSubj(x.raws[0]))}</span>
+      <span class="sg-name">${esc(nameOf(x))}</span>
+      <select data-key="${esc(x.key)}" aria-label="${esc(t("Группа"))} · ${esc(nameOf(x))}" class="${v ? "on" : ""}">
+        <option value="">${t("Все группы")}</option>
+        ${opts.map((o) => `<option value="${esc(o.v)}" ${v === o.v ? "selected" : ""}>${esc(optLabel(x, o))}</option>`).join("")}
+      </select>
+      ${extra.includes(x.key) && !x.options.length ? `<button class="sg-x" data-rm="${esc(x.key)}" aria-label="${esc(t("Убрать"))}">×</button>` : ""}</div>`;
+  };
+  const rest = all.filter((x) => !shown.includes(x)).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  box.innerHTML = `<div class="sg-h">${t("Мои группы")}</div>
+    ${shown.length ? `<div class="sg-list">${shown.map(row).join("")}</div>` : `<p class="note">${t("В этом классе нет деления на группы")}</p>`}
+    ${rest.length && allGroups.length ? `<label class="field sg-add"><span>${t("Нет нужного предмета?")}</span><select id="sgAdd"><option value="">＋ ${t("Добавить предмет")}</option>
+      ${rest.map((x) => `<option value="${esc(x.key)}">${esc(nameOf(x))}</option>`).join("")}</select></label>` : ""}`;
+  const save = () => { schoolChanges = null; saveSettings(); };
+  box.querySelectorAll("select[data-key]").forEach((s) => (s.onchange = () => {
+    const x = all.find((y) => y.key === s.dataset.key); if (!x) return;
+    settings.subjPick = settings.subjPick || {};
+    const p = (settings.subjPick[cid] = settings.subjPick[cid] || {});
+    p[x.key] = s.value || "*";
+    // старые версии (iPhone, Scriptable) понимают только «предмет → группа»
     settings.subjGroups = settings.subjGroups || {};
-    const g = (settings.subjGroups[settings.classId] = settings.subjGroups[settings.classId] || {});
-    if (s.value) g[s.dataset.subj] = s.value; else delete g[s.dataset.subj];
-    schoolChanges = null;
-    saveSettings();
+    const g = (settings.subjGroups[cid] = settings.subjGroups[cid] || {});
+    x.raws.forEach((r) => { if (s.value && !s.value.startsWith("raw:")) g[r] = s.value; else delete g[r]; });
+    s.classList.toggle("on", !!s.value);
+    save();
   }));
-  box.querySelectorAll("select[data-div]").forEach((s) => (s.onchange = () => {
-    settings.groups = settings.groups || {};
-    const g = (settings.groups[settings.classId] = settings.groups[settings.classId] || {});
-    if (s.value) g[s.dataset.div] = s.value; else delete g[s.dataset.div];
-    schoolChanges = null;
-    saveSettings();
+  box.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => {
+    const k = b.dataset.rm;
+    settings.subjExtra[cid] = extra.filter((e) => e !== k);
+    if (settings.subjPick && settings.subjPick[cid]) delete settings.subjPick[cid][k];
+    save(); fillGroups();
   }));
+  const add = box.querySelector("#sgAdd");
+  if (add) add.onchange = () => {
+    if (!add.value) return;
+    settings.subjExtra = settings.subjExtra || {};
+    settings.subjExtra[cid] = [...extra, add.value];
+    saveSettings(); fillGroups();
+  };
 }
 
 function fillThemes() {

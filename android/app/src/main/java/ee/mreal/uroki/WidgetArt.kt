@@ -451,7 +451,10 @@ object WidgetArt {
                 bellIcon(br.centerX(), br.centerY(), bell * 0.46f, p.muted)
             }
             val lab = paint(min(15f, maxOf(12f, r.height() * 0.11f)), p.muted, mono = p.mono)
-            val size = min(r.height() * 0.5f, tr.width() * 0.3f).coerceAtLeast(18f)
+            // ширина цифр ~0.62 em: «10:04:44» должно влезть целиком
+            val secs = ((target - now) / 1000).coerceAtLeast(0)
+            val chars = if (secs >= 3600) 8 else 5
+            val size = min(r.height() * 0.5f, tr.width() / (chars * 0.62f)).coerceAtLeast(14f)
             val big = paint(size, p.text, true, p.mono)
             big.fontFeatureSettings = "tnum"
             val hTot = lineH(lab) + lineH(big)
@@ -680,9 +683,10 @@ object WidgetArt {
                 val date = mon.plusDays(i.toLong()).toString()
                 val cells = arrayOfNulls<String>(10)
                 var n = 0
-                info.lessons.filter { it.date == date && !it.isBreak }.forEach { x ->
-                    val pn = x.period.toIntOrNull()
-                    val k = if (pn != null && pn in 1..10) pn - 1 else n
+                // по порядку уроков в дне: сдвоенные уроки иначе дают дыры
+                val dl = info.lessons.filter { it.date == date && !it.isBreak }
+                dl.filter { x -> !x.removed || dl.none { y -> !y.removed && y.startText == x.startText } }.forEach { x ->
+                    val k = n
                     if (k > 9) return@forEach
                     val v = when { x.removed -> "r"; x.start <= now && now < x.end -> "now"; x.end <= now -> "x"; x.changed -> "c"; else -> "n" }
                     if (cells[k] == null || cells[k] == "r") cells[k] = v
